@@ -1,0 +1,2975 @@
+1、SELECT *
+  FROM nobel
+ WHERE yr = 1984
+order by subject in ('chemistry', 'physics'), subject, winner     
+在括号里就是1，不在就是0，再升序，就可以把括号里的内容放到最后。
+
+2、看数据有多少行 count(*) 是最快的
+
+3、聚合函数忽略空值（NULL）
+
+4、UNION 是 SQL 中用于将多个 SELECT 查询的结果集合并成一个结果集的关键字，相当于把多张 “结构相同的表 / 查询结果” 上下拼接起来。
+核心规则（必须遵守）
+列数一致：所有被 UNION 的 SELECT 语句必须返回相同数量的列；
+列类型兼容：对应位置的列数据类型必须兼容（比如第 1 列都是字符串、第 2 列都是数字）；
+列名以第一个 SELECT 为准：合并后的结果集列名由第一个查询决定；
+默认去重：UNION 会自动去除合并后结果集中的重复行（若要保留重复行，用 UNION ALL）。
+
+5、窗口函数的核心是：不减少原表行数，在每行数据上直接计算 “组内” 或 “连续范围内” 的统计值。
+窗口函数执行在 WHERE → GROUP BY → HAVING 之后，SELECT 之中，ORDER BY 之前。
+
+6、
+一、排序类窗口函数（ROW_NUMBER () / RANK () / DENSE_RANK ()）
+核心作用：对「分区窗口」内的行按指定规则排序，生成唯一 / 带并列的序号，是最常用的窗口函数类型。
+表格
+函数	核心特点	示例场景
+ROW_NUMBER()	生成连续唯一的序号（即使值相同，序号也不同）	给每个奖项的获奖者按名字排唯一序号
+RANK()	生成带并列的序号（相同值序号相同，后续跳号）	按获奖数排名（并列第 1 后直接第 3）
+DENSE_RANK()	生成带并列的序号（相同值序号相同，后续不跳号）	按获奖数排名（并列第 1 后还是第 2）
+关键总结：
+需搭配 PARTITION BY（分区）和 ORDER BY（排序）；
+最常用 ROW_NUMBER() 做 “分组内取前 N 行”（比如每个奖项取 2015 年第一个获奖者）。
+
+二、聚合类窗口函数（SUM () / COUNT () / MAX () / MIN () / AVG ()）
+核心作用：对「分区窗口」内的行做聚合计算（求和、计数、最值等），但不合并行，而是将聚合结果作为新列附在每行上（这是和 GROUP BY 最核心的区别）。
+表格
+函数	核心作用	示例场景
+COUNT()	统计窗口内的行数（可指定字段，忽略 NULL）	显示 “当前行所属奖项的总获奖数”
+SUM()	计算窗口内数值字段的总和	累计统计每年的获奖总数
+MAX()/MIN()	取窗口内字段的最大值 / 最小值	显示 “当前奖项的最新 / 最早获奖年份”
+AVG()	计算窗口内数值字段的平均值	计算每个奖项的平均获奖数
+关键总结：
+可只加 PARTITION BY（整分区聚合），也可加 ORDER BY（累计聚合）；
+保留所有原始行，既能看明细（winner），又能看聚合结果（总获奖数）；
+对比 GROUP BY：GROUP BY 会合并行，窗口聚合函数则保留每行明细。
+
+三、偏移类窗口函数（LAG () / LEAD ()）
+核心作用：获取「分区窗口」内当前行的前 N 行（LAG）或后 N 行（LEAD） 的指定字段值，常用于 “同比 / 环比”“前后行对比” 场景。
+表格
+函数	语法格式	核心作用
+LAG()	LAG (字段名，N, 默认值) OVER (分区 + 排序)	取当前行「前 N 行」的字段值
+LEAD()	LEAD (字段名，N, 默认值) OVER (分区 + 排序)	取当前行「后 N 行」的字段值
+N：可选，默认 1（前 1 行 / 后 1 行）；
+默认值：可选，当没有前 / 后行时返回的值（默认 NULL）。
+典型场景：
+计算同比：用 LAG(获奖数, 1) OVER (...) 取去年的获奖数，再计算今年与去年的差值；
+查找连续获奖：判断当前获奖者和下一位获奖者是否为同一人（winner = LEAD(winner)）。
+
+总结
+排序类（ROW_NUMBER/RANK）：核心是「分组内排序生成序号」，ROW_NUMBER 无并列、RANK 跳号、DENSE_RANK 不跳号；
+聚合类（COUNT/SUM/MAX）：核心是「分组内聚合但保留明细行」，可做整组聚合或累计聚合；
+偏移类（LAG/LEAD）：核心是「取前后行数据」，专门解决同比 / 环比、前后对比类问题；
+通用规则：所有窗口函数都需搭配 OVER()，其中排序 / 偏移类必须加 ORDER BY，聚合类可选。
+
+7、
+COALESCE () 函数详解（SQL 核心空值处理函数）
+COALESCE() 是 SQL 中用于处理 NULL 值的核心函数，核心作用是：按顺序返回参数列表中第一个非 NULL 的值，
+可以简单理解为 “给 NULL 值找一个默认替代值”，是新手必掌握的空值处理工具。
+
+COALESCE(参数1, 参数2, ..., 参数N)
+参数：可以是字段、常量、表达式，数量不限；
+返回规则：
+从左到右依次检查每个参数；
+返回第一个非 NULL 的值；
+如果所有参数都是 NULL，最终返回 NULL。
+数据类型要求：所有参数的类型需兼容（比如不能一个是数字、一个是字符串）。
+
+8、
+WEEKDAY () 函数详解（SQL/MySQL 核心日期函数）
+WEEKDAY() 是 MySQL 中用于返回日期对应的 “星期索引” 的函数，核心作用是判断一个日期是 “周几”，常用于按星期维度统计数据（比如分析周一到周日的确诊数变化）。
+
+WEEKDAY(日期/日期时间字段)
+输入：DATE/DATETIME 类型字段、或符合格式的日期字符串（如 '2020-04-20'）；
+输出：整数（星期索引），规则是：
+表格
+返回值	星期几
+0	星期一 (Monday)
+1	星期二 (Tuesday)
+2	星期三 (Wednesday)
+3	星期四 (Thursday)
+4	星期五 (Friday)
+5	星期六 (Saturday)
+6	星期日 (Sunday)
+✨ 注意：和 DAYOFWEEK() 区分（后者 1 = 周日、2 = 周一…7 = 周六），WEEKDAY() 是更符合 “周一为一周开始” 的通用统计习惯。
+
+9、
+ALTER TABLE 表名 
+MODIFY [COLUMN] 字段名 新数据类型 [约束条件];  -- COLUMN 可省略
+
+备份数据：重要表建议先备份（CREATE TABLE 备份表 AS SELECT * FROM 原表;）。
+
+示例：-- 1. 查看所有日期文本的格式（确认是否都是 年/月/日 格式）
+SELECT DISTINCT 日期字段名 FROM 表名;
+
+-- 2. 将格式错误/空值的记录设为 NULL（比如非 2019/8/21 格式的）
+UPDATE 表名 
+SET 日期字段名 = NULL 
+WHERE 日期字段名 IS NULL 
+   OR 日期字段名 NOT REGEXP '^[0-9]{4}/[0-9]{1,2}/[0-9]{1,2}$';
+
+10、
+在 MySQL 中，“获取当前日期 / 时间” 有多个专用函数，核心分为仅日期、仅时间、日期 + 时间三类，
+我会按使用频率排序讲解，帮你快速选对函数。
+一、核心函数（按常用程度排序）
+表格
+函数名	                作用	                                返回格式示例	                适用场景
+CURDATE()	获取当前日期（无时间）	2026-03-14	                按日期筛选、统计每日数据
+NOW()	                获取当前日期 + 时间（常用）	2026-03-14 15:30:20	记录操作时间、创建时间
+SYSDATE()	获取当前日期 + 时间（实时）	2026-03-14 15:30:20	需精准到执行瞬间的场景
+CURTIME()	获取当前时间（无日期）	15:30:20	仅需时间维度的筛选
+DATE(NOW())	从日期时间中提取纯日期	2026-03-14	                 兼容需用 NOW () 的场景
+
+二、实战示例（直接可用）
+1. 基础使用：查询当前日期 / 时间
+-- 1. 获取当前日期（最常用）
+SELECT CURDATE();  -- 结果：2026-03-14
+
+-- 2. 获取当前日期+时间
+SELECT NOW();      -- 结果：2026-03-14 15:30:20
+
+-- 3. 仅获取当前时间
+SELECT CURTIME();  -- 结果：15:30:20
+
+2. 业务场景：筛选今日数据
+-- 场景1：RDATE 是 DATE 类型（仅日期）
+SELECT * FROM BORROW 
+WHERE RDATE = CURDATE();
+
+-- 场景2：RDATE 是 DATETIME 类型（含时间），只匹配日期部分
+SELECT * FROM BORROW 
+WHERE DATE(RDATE) = CURDATE();
+
+-- 性能优化（大表推荐，利用索引）：不用函数，用范围匹配
+SELECT * FROM BORROW 
+WHERE RDATE >= CURDATE()  -- 今天 00:00:00
+  AND RDATE < DATE_ADD(CURDATE(), INTERVAL 1 DAY);  -- 明天 00:00:00
+
+3. 业务场景：插入当前时间
+-- 插入记录时，自动填充创建时间（日期+时间）
+INSERT INTO order_table (order_name, create_time)
+VALUES ('测试订单', NOW());
+
+-- 仅填充创建日期
+INSERT INTO user_table (user_name, register_date)
+VALUES ('张三', CURDATE());
+
+三、关键区别（避坑重点）
+1. NOW() vs SYSDATE()
+NOW()：语句开始执行时的时间（整段 SQL 中值不变）；
+SYSDATE()：函数执行瞬间的时间（可能随语句执行时长变化）。
+
+总结
+核心常用函数：CURDATE()（纯日期）、NOW()（日期 + 时间），覆盖 90% 场景；
+性能原则：筛选日期时，大表优先用 >=/< 范围匹配（如 RDATE >= CURDATE()），避免 DATE(RDATE) 导致索引失效；
+细节区别：NOW() 是语句开始时间，SYSDATE() 是实时时间，日常选 NOW() 即可。
+
+11、在 MySQL 中，SLEEP(2) 是一个专门用于让 SQL 语句暂停执行指定秒数的函数，其中参数 2 表示暂停2 秒。
+语法	                作用	                                                                参数要求
+SLEEP(秒数)	暂停当前 SQL 执行流程，直到指定秒数结束	秒数可以是整数 / 小数（如 SLEEP(0.5) 表示暂停 0.5 秒）
+
+12、
+全连接（FULL JOIN/FULL OUTER JOIN）和交叉连接（CROSS JOIN）是 SQL 中两种完全不同的连接方式，
+核心差异体现在匹配逻辑和结果集生成规则上 —— 全连接是 “基于条件的互补匹配”，交叉连接是 “无条件的笛卡尔积”，
+我会用通俗的例子 + 核心规则，帮你彻底区分。
+一、核心定义与本质区别
+特性	                                             全连接（FULL JOIN）	                                                       交叉连接（CROSS JOIN）
+匹配逻辑	                                 基于连接条件匹配，保留左右表所有行	                                      无连接条件，直接生成两张表的笛卡尔积
+结果集规则	                 匹配上的行合并，匹配不上的行补 NULL	                                       左表每行 × 右表每行，无 NULL（除非表为空）
+结果行数	                                 ≥ 左表行数 / 右表行数（取最大值）	                                       左表行数 × 右表行数（行数呈倍数增长）
+语法是否需要连接条件	 必须（ON 子句）	                                                                       不需要（加 ON 会被忽略，等同于 INNER JOIN）
+数据库支持	                 MySQL 不支持（用 LEFT JOIN + UNION + RIGHT JOIN 实现，         所有数据库都支持
+                                                  UNION 模拟），SQL Server/Oracle 支持
+	   
+交叉连接（CROSS JOIN）的笛卡尔积结果，行数与表的顺序无关，但字段顺序与表的顺序一致。
+
+总结
+核心差异：全连接是 “带条件的互补匹配（保留所有行）”，交叉连接是 “无条件的笛卡尔积（行数相乘）”；
+行数规则：全连接行数 ≥ 左右表最大行数，交叉连接行数 = 左表行数 × 右表行数；
+实用提示：MySQL 需用 UNION 模拟全连接，交叉连接仅用于小表生成组合数据，大表禁用。
+
+13、
+STUFF 是 SQL Server 专属的字符串处理函数，核心作用是在指定字符串中，从指定位置开始，删除指定长度的字符，并插入新的字符串（可理解为 “替换 + 删除 + 插入” 三合一）。MySQL/Oracle 无此函数，但可通过其他函数模拟，下面我会用通俗的方式讲清它的用法、示例和替代方案。
+一、STUFF 函数核心语法
+STUFF(原字符串, 起始位置, 删除长度, 插入的新字符串)
+参数说明（关键！SQL Server 字符串位置从 1 开始，不是 0）：
+参数	含义
+原字符串	要处理的基础字符串（如 'abcdefg'）
+起始位置	从第几个字符开始操作（必须 ≥1，超出字符串长度则返回 NULL）
+删除长度	从起始位置开始删除的字符数（0 = 不删除，超出剩余字符数则删除到末尾）
+插入的新字符串	要插入到起始位置的字符串（'' 空字符串 = 仅删除，不插入）
+
+二、常见注意事项
+位置从 1 开始：SQL Server 字符串索引是 1 基（和 MySQL 不同），比如 STUFF('abc',0,1,'x') 会返回 NULL（起始位置不能为 0）；
+参数越界处理：
+起始位置 > 原字符串长度 → 返回 NULL；
+删除长度 > 剩余字符数 → 仅删除到字符串末尾；
+NULL 处理：任意参数为 NULL → 返回 NULL；
+仅支持 SQL Server：MySQL/Oracle 无此函数，需用组合函数模拟。     
+
+三、 MySQL 模拟 STUFF 功能
+用 INSERT() 函数（和 STUFF 逻辑几乎一致）：
+-- MySQL INSERT(原字符串, 起始位置, 删除长度, 新字符串)
+-- 等价于 SQL Server 的 STUFF
+SELECT INSERT('abcdefg', 2, 3, '123'); -- 结果：a123efg
+
+总结
+STUFF 是 SQL Server 专属函数，核心是 “删指定长度字符 + 插新字符串”，位置从 1 开始；
+核心用法：替换（删 + 插）、仅删除（插空串）、仅插入（删长度 0）；
+替代方案：MySQL 用 INSERT() 直接替代，Oracle 用 SUBSTR() 拼接模拟。
+
+14、
+FIRST_VALUE 和 LAST_VALUE 是 SQL 中的窗口函数（Window Function），核心作用是在指定的 “窗口范围” 内，
+获取某字段的第一个值和最后一个值。它们常用来做排名、分组取值、首尾数据提取等场景，我会用通俗的方式讲清用法、核心区别和避坑点。
+一、核心定义与语法
+1. 基础语法
+-- FIRST_VALUE：获取窗口内的第一个值
+FIRST_VALUE(字段名) OVER (
+    [PARTITION BY 分组字段]  -- 可选，按指定字段分组
+    [ORDER BY 排序字段]      -- 必选，窗口内数据的排序规则
+    [ROWS/RANGE BETWEEN 窗口范围]  -- 可选，指定窗口的行范围
+)
+
+-- LAST_VALUE：获取窗口内的最后一个值
+LAST_VALUE(字段名) OVER (
+    [PARTITION BY 分组字段]
+    [ORDER BY 排序字段]
+    [ROWS/RANGE BETWEEN 窗口范围]  -- 关键！LAST_VALUE 必须指定范围，否则易踩坑
+)
+2. 核心参数说明
+参数	                作用
+PARTITION BY	把数据按指定字段分组（如按门店、部门），窗口函数仅在组内生效
+ORDER BY	对组内数据排序（如按时间、金额），决定 “第一个 / 最后一个” 的取值逻辑
+ROWS/RANGE BETWEEN	定义窗口的行范围（如 “从第一行到当前行”“从第一行到最后一行”）
+
+LAST_VALUE 的 “坑”（不指定窗口范围的问题）
+如果省略 ROWS BETWEEN，LAST_VALUE 会默认取 “从第一行到当前行” 的最后一个值（自身），而非组内所有行
+
+二、核心区别与关键注意事项
+1. FIRST_VALUE vs LAST_VALUE 核心区别
+函数	核心作用	默认窗口范围	避坑点
+FIRST_VALUE	取窗口内排序后的第一个值	从第一行到当前行（不影响结果）	无特殊坑，只需确保 ORDER BY 正确
+LAST_VALUE	取窗口内排序后的最后一个值	从第一行到当前行（易出错）	必须显式指定 ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING 才能取组内最后一个值
+
+2. 常用窗口范围说明
+范围语法	                                                                                                                含义	                                适用场景
+ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING	组内所有行（从头到尾）	LAST_VALUE 取组内最后一个值
+ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW	                从第一行到当前行（默认）        FIRST_VALUE 基础用法
+ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING	                从当前行到最后一行	                取当前行之后的最后一个值
+
+总结
+核心逻辑：LAST_VALUE 默认只看 “从分组第一行到当前行” 的范围，所以当前行就是这个范围的最后一行，结果自然等于自己；
+解决方法：必须给 LAST_VALUE 显式指定 ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING，才能取到分组内所有行的最后一个值；
+对比记忆：FIRST_VALUE 不受默认范围影响（因为 “第一行” 永远是分组的第一行），但 LAST_VALUE 必须改范围才有用。
+
+15、TRUNCATE 是 SQL 中常用的数值 / 日期截断函数，核心作用是 “按指定精度截断数据（只截断，不四舍五入）”
+—— 对数值是去掉指定位数的小数，对日期是截断到指定的时间粒度（如年、月、日）。
+1. 数值截断（所有数据库通用）
+TRUNCATE(数值, 保留小数位数)
+--参数说明
+数值：要截断的数字（整数 / 小数均可）；
+保留小数位数：
+正数：保留指定小数位数（如 2 = 保留 2 位小数）；
+0：截断所有小数，只保留整数；
+负数：截断整数部分（如 -1 = 截断到十位，-2 = 截断到百位）；
+省略：默认等于 0。
+
+16、
+PERCENT_RANK() 是 SQL 中的窗口函数，核心作用是计算当前行在有序结果集中的百分比排名（取值范围：0 ≤ 结果 ≤ 1），
+反映当前行相对于其他行的位置。它常用来做百分位分析（如 “某值处于整体的前 10%”），是分位数统计的核心工具之一。
+一、核心定义与语法
+1. 基础语法
+PERCENT_RANK() OVER (
+    [PARTITION BY 分组字段]  -- 可选：按指定字段分组，组内独立计算排名
+    ORDER BY 排序字段 [ASC/DESC]  -- 必选：按哪个字段排序（决定排名逻辑）
+)
+2. 计算逻辑（关键！）
+百分比排名的计算公式：
+PERCENT_RANK= 
+（当前行的排名−1）/（总行数−1）
+​
+排名：基于 ORDER BY 的排序结果，相同值的行排名相同（与 RANK() 逻辑一致）；
+总行数：分组内的总行数（无 PARTITION BY 则为全表行数）；
+特性：最小值始终为 0（排序第一的行），最大值始终为 1（排序最后一行）。
+
+二、关键特性与注意事项
+1. 与 RANK() 的关联
+PERCENT_RANK() 依赖 RANK() 的排名结果，而非行号：
+相同值的行排名相同 → 百分比排名也相同（如示例 1 中两个 90 分的行，百分比排名都是 0.5）；
+若用 ROW_NUMBER() 计算，会是 “连续行号”，但 PERCENT_RANK() 始终用 RANK() 逻辑。
+2. 总行数为 1 时的处理
+若分组内只有 1 行数据，PERCENT_RANK() 返回 0（分母 1-1=0，但数据库会特殊处理，避免除以 0 错误）。
+
+三、与 CUME_DIST() 的区别（易混淆点）
+PERCENT_RANK() 和 CUME_DIST() 都返回 0-1 的百分比，但计算逻辑不同：
+函数	                   计算公式	                    示例（5 行数据，排名 3）
+PERCENT_RANK()	(排名 - 1)/(总行数 - 1)	    (3-1)/(5-1)=0.5
+CUME_DIST()	小于等于当前值的行数 / 总行数	    4/5=0.8（假设 3、4 行值相同）
+
+总结
+核心功能：PERCENT_RANK() 计算行在有序集中的百分比排名（0-1），反映相对位置；
+计算逻辑：(排名-1)/(总行数-1)，相同值的行百分比排名相同；
+关键用法：分组计算（PARTITION BY）、筛选高 / 低百分位数据、分位数标签化；
+兼容性：MySQL 8.0+ 支持，低版本需模拟，其他主流数据库均原生支持。
+
+17、
+SOUNDEX() 是 SQL 中的字符串语音匹配函数，核心作用是将字符串转换为一个 4 字符的语音编码（Soundex 编码），
+用于匹配 “发音相似但拼写不同” 的字符串（比如英文名 Smith 和 Smyth、中文名拼音 Zhang 和 Chang）。
+它是处理语音模糊匹配的经典工具，常用于搜索、数据去重场景。
+一、Soundex 编码规则（核心逻辑）
+SOUNDEX 编码生成遵循固定规则，确保发音相似的字符串得到相同编码：
+--保留第一个字符（字母），后续只处理辅音字母；
+--辅音字母按发音分组编码（元音字母（A/E/I/O/U/Y）除首字符外忽略）：
+编码	包含的字母
+0	A/E/I/O/U/Y（元音）
+1	B/F/P/V
+2	C/G/J/K/Q/S/X/Z
+3	D/T
+4	L
+5	M/N
+6	R
+--去除重复编码（连续相同编码只保留一个）；
+--补 0 至 4 位（不足 4 位末尾补 0，超过则截断）。
+
+二、核心语法与数据库支持
+1. 基础语法
+SOUNDEX(字符串)
+参数：可以是字符串、字段名，非字符串会自动转换；
+返回值：4 字符的 Soundex 编码（首字符为字母，后 3 位为数字）；
+特殊值：空字符串 / NULL 返回 '' 或 NULL（依数据库而定）。
+
+总结
+核心功能：SOUNDEX() 将字符串转为 4 位语音编码，用于匹配发音相似的字符串；
+关键用法：
+MySQL/SQL Server 原生支持，PostgreSQL/Oracle 需模拟；
+SQL Server 可配合 DIFFERENCE() 量化相似度（0-4）；
+适用边界：主要用于英语语音匹配，中文需先转拼音；预存编码可提升查询性能。
+
+18、
+ENUM（枚举类型）是 MySQL 中一种专为固定取值范围的字段设计的字符串类型，
+核心作用是限制字段只能从预定义的枚举值列表中取值（比如性别、订单状态、支付方式等），既能保证数据合法性，又能节省存储空间。
+一、ENUM 类型的核心定义
+1. 基础语法
+创建表时定义 ENUM 字段：
+CREATE TABLE 表名 (
+    字段名 ENUM('值1', '值2', '值3', ...) [DEFAULT 默认值]
+);
+枚举值列表：必须是字符串（即使存数字，MySQL 也会按字符串处理）；
+默认值：可选，若不指定且允许 NULL，默认值为 NULL；若设为 NOT NULL，默认值为枚举列表第一个值。
+2. 核心特性
+特性	详情
+取值限制	只能从枚举列表中选值（插入非列表值会报错，或插入空字符串 ''，取决于 SQL_MODE）
+存储空间	仅占 1-2 字节（枚举值≤255 个占 1 字节，256-65535 个占 2 字节），远小于 VARCHAR
+排序规则	按枚举值的定义顺序排序（而非字符串字典序）
+数字映射	枚举值会自动映射为数字（第一个值 = 1，第二个 = 2，依此类推），可通过数字插入 / 查询
+
+二、关键注意事项
+1. 避免使用数字映射操作 ENUM
+虽然可以用数字插入 / 查询，但强烈不推荐—— 枚举值的数字映射是内部逻辑，一旦枚举列表顺序修改（如新增值、调整顺序），
+数字对应的含义会完全错乱，导致数据错误。
+2. 枚举列表的修改（新增 / 删除值）
+新增枚举值（安全）：
+-- 给 status 新增 '已退款' 枚举值
+ALTER TABLE orders MODIFY COLUMN status ENUM('待支付', '已支付', '已取消', '已退款') DEFAULT '待支付';
+
+删除枚举值（谨慎）：
+MySQL 不支持直接删除枚举值，需先创建新的枚举列表覆盖，且要确保现有数据中无该值：
+-- 先删除所有 '已取消' 的记录（或更新为其他值）
+DELETE FROM orders WHERE status = '已取消';
+-- 重新定义枚举列表（移除 '已取消'）
+ALTER TABLE orders MODIFY COLUMN status ENUM('待支付', '已支付') DEFAULT '待支付';
+3. NULL 与空字符串的处理
+若 ENUM 字段允许 NULL（默认），可插入 NULL 值；
+若设为 NOT NULL，插入非法值时，MySQL 会插入空字符串 ''（非严格模式）或报错（严格模式）；
+建议始终开启 SQL_MODE=STRICT_TRANS_TABLES（严格模式），强制校验枚举值，避免脏数据。
+4. ENUM vs VARCHAR 对比（为什么选 ENUM）
+类型	    优点	                                                                                                                    缺点
+ENUM	   1. 限制取值范围，保证数据合法；2. 存储空间小（1-2 字节）；3. 排序高效	    1. 枚举值修改麻烦；2. 不支持动态扩展
+VARCHAR   1. 取值灵活；2. 易修改	                                                                                    1. 无取值限制，易产生脏数据；2. 存储空间大
+四、适用场景与不适用场景
+✅ 适用场景（固定取值范围）
+性别：ENUM('男', '女', '未知')；
+订单状态：ENUM('待支付', '已支付', '已取消', '已退款')；
+支付方式：ENUM('微信', '支付宝', '银行卡')；
+开关状态：ENUM('开启', '关闭')。
+❌ 不适用场景
+取值范围不固定（如商品分类，需频繁新增 / 删除）；
+取值数量过多（超过 20 个，枚举列表可读性差）；
+需要存储自由文本（如用户备注、商品描述）。
+总结
+核心功能：ENUM 是 MySQL 专属类型，限制字段只能从预定义列表取值，保证数据合法性且节省空间；
+最佳实践：始终用字符串操作 ENUM，避免数字映射，开启严格模式防止非法值；
+适用边界：仅用于取值范围固定、极少变动的字段，取值灵活 / 频繁变动的场景用 VARCHAR。
+
+19、
+在 SQL 中，用于返回指定字符串中子字符串首次出现的起始位置的核心函数是 LOCATE()（MySQL）/
+ CHARINDEX()（SQL Server）/ INSTR()（Oracle/MySQL），不同数据库的函数名称略有差异，但核心功能一致。
+一、核心函数（按数据库分类）
+1. MySQL：LOCATE () / INSTR ()（最常用）
+（1）LOCATE ()（推荐，语法更灵活）
+语法：
+LOCATE(子字符串, 原字符串[, 起始搜索位置])
+参数说明：
+子字符串：要查找的字符 / 字符串；
+原字符串：被搜索的字符串；
+起始搜索位置（可选）：从原字符串的第 N 个字符开始搜索（默认从第 1 位开始）；
+返回值：找到则返回起始位置（位置从 1 开始），未找到则返回 0。
+示例：
+-- 基础用法：查找 'cd' 在 'abcdefg' 中的起始位置
+SELECT LOCATE('cd', 'abcdefg'); -- 结果：3（'c' 在第3位）
+
+-- 带起始位置：从第4位开始查找 'ef'
+SELECT LOCATE('ef', 'abcdefg', 4); -- 结果：5
+
+-- 未找到：返回 0
+SELECT LOCATE('xyz', 'abcdefg'); -- 结果：0
+（2）INSTR ()（与 LOCATE 功能一致，参数顺序相反）
+语法：
+INSTR(原字符串, 子字符串)
+
+20、对索引字段用函数筛选时，索引会失效；就会用不到索引,会扫描全表   
+
+21、& 作为按位与运算符，是对两个数的二进制位进行 “与运算”—— 只有对应位都为 1 时，结果位才为 1，否则为 0。
+
+22、LAST_INSERT_ID() 是会话级的，且对于批量插入，它始终返回第一个插入的 ID，而不是最后一个 ID。
+LAST_INSERT_ID() 的返回逻辑与 “一次插入多少行” 无关，只与 “本次操作生成的第一个自增 ID” 有关。背后的原因和规则：
+1. 核心规则：一行插入 vs 多行插入
+在 MySQL 中，当你执行 INSERT 语句时：
+单行插入（一次插一条）：LAST_INSERT_ID() 返回刚插入的那一行的自增 ID。
+批量插入（一次插多条，如 VALUES('r1'),('r2'),('r3')）：LAST_INSERT_ID() ** 只返回 “第一行”** 的自增 ID。
+为什么？因为 MySQL 为了保证在高并发场景下的数据一致性，它在会话层（Session）只记录本次操作成功分配的第一个自增值。
+无论这一条 SQL 插入了多少行数据，LAST_INSERT_ID() 都只会返回它启动时拿到的那个初始值。
+
+23、CONV() 是 MySQL 专属的进制转换函数，核心作用是将一个数字从原进制转换为目标进制，
+支持 2~36 进制之间的任意转换（超过 10 的进制用字母 a-z 表示，如 10=a、11=b…35=z）。
+它是处理进制转换（如二进制、十进制、十六进制互转）的核心工具。
+一、核心语法与规则
+1. 基础语法
+CONV(数字, 原进制, 目标进制)
+参数说明：
+数字：可以是整数 / 字符串形式的数字（如 10、'a'、'1101'）；
+原进制 / 目标进制：取值范围 2~36，若超出范围返回 NULL；
+返回值：字符串类型的转换结果（因为高进制结果可能含字母）；
+特殊情况：
+原进制 / 目标进制为 0、1 或 >36 → 返回 NULL；
+数字为 NULL → 返回 NULL；
+负数转换：保留负号，仅转换数字部分。
+
+2. 进制字母映射规则（10 进制以上）
+十进制值	进制表示（11~36 进制）
+10	a/A
+11	b/B
+...	...
+35	z/Z
+注：CONV() 不区分大小写，CONV('A',16,10) 和 CONV('a',16,10) 结果一致。
+
+24、UPPER() 是 SQL 中的字符串大小写转换函数，核心作用是将字符串中的所有小写字母转换为大写字母，
+非字母字符（数字、符号、空格等）保持不变。它常用于统一字符串格式（如用户输入的邮箱、姓名）、不区分大小写的查询匹配等场景，
+几乎所有主流数据库都支持这个函数（部分数据库也写作 UCASE()，功能完全一致）。
+一、核心语法与规则
+1. 基础语法
+UPPER(字符串/字段名)
+-- 等价写法（部分数据库支持）：UCASE(字符串/字段名)
+参数：可以是字符串常量、字段名，也可以是字符串表达式（如 CONCAT 拼接后的结果）；
+返回值：转换后的大写字符串，若参数为 NULL，返回 NULL；
+字符支持：支持英文字母（a-z），对中文、数字、符号无影响。
+2. LOWER() 是 UPPER() 的反向函数（转小写），两者常配合用于统一字符串格式
+
+总结
+核心功能：UPPER() 将字符串中的小写字母转为大写，非字母字符不变，等价于 UCASE()（部分数据库）；
+高频用法：统一字符串格式、不区分大小写查询、处理用户输入的不规则大小写；
+避坑要点：对非英文字符无影响，直接使用会导致索引失效，需通过函数索引或预转换优化；
+配套函数：LOWER()（转小写），两者配合可实现字符串大小写统一。
+
+25、
+POWER() 是 SQL 中的数学函数（部分数据库写作 POW()），核心作用是计算一个数的指定次幂（即 “乘方运算”），
+比如计算 2 的 3 次方、5 的平方等。它是处理数值幂运算的基础工具，几乎所有主流数据库都支持。
+一、核心语法与规则
+1. 基础语法
+POWER(底数, 指数)
+-- 等价写法（MySQL/PostgreSQL 支持）：POW(底数, 指数)
+参数说明：
+底数：可以是整数、小数，也可以是字段名 / 数值表达式；
+指数：可以是整数、小数（支持负数、0）；
+返回值：数值类型（小数 / 整数，取决于运算结果）；
+特殊规则：
+指数为 0：无论底数是多少（非 NULL），结果都为 1；
+指数为负数：结果为 1 / POWER(底数, 绝对值(指数))（即倒数的正次幂）；
+底数为 0 且指数为负数：返回 NULL（避免除以 0 错误）；
+任一参数为 NULL：返回 NULL。
+
+26、
+ABS() 是 SQL 中最基础的数学函数，全称 Absolute Value（绝对值），核心作用是返回一个数值的绝对值—— 无论输入是正数、负数，结果都为非负数（0 的绝对值仍是 0）。它是处理数值符号修正的常用工具，几乎所有主流数据库都原生支持。
+一、核心语法与规则
+1. 基础语法
+ABS(数值/字段名/数值表达式)
+参数：可以是整数、小数、字段名，也可以是加减乘除等数值表达式；
+返回值：与参数同类型的非负数（参数为整数返回整数，参数为小数返回小数）；
+特殊规则：
+参数为 0 → 返回 0；
+参数为 NULL → 返回 NULL；
+参数为负数 → 返回其相反数（如 ABS(-5) = 5）；
+参数为正数 → 返回自身（如 ABS(5) = 5）。
+
+27、MySQL 可用 `&&` 表示 AND
+
+28、
+在 MySQL 中，插入、删除、修改（更新）是操作数据的核心 DML（数据操作语言）语句，
+我会按「语法 + 示例 + 注意事项」的结构，讲清每类语句的用法和避坑点，确保你能直接套用。
+一、插入语句（INSERT）
+核心作用：向表中新增一条或多条记录。
+1. 基础语法（3 种常用形式）
+-- 形式1：指定字段插入（推荐，字段顺序可自定义）
+INSERT INTO 表名 (字段1, 字段2, ...) VALUES (值1, 值2, ...);
+
+-- 形式2：不指定字段（值的顺序必须与表结构字段顺序完全一致）
+INSERT INTO 表名 VALUES (值1, 值2, ...);
+
+-- 形式3：批量插入（高效，减少网络交互）
+INSERT INTO 表名 (字段1, 字段2, ...) 
+VALUES (值1, 值2, ...), (值1, 值2, ...), ...;
+
+2. 实战示例（以 student_table 为例）
+-- 表结构：id (自增主键), name (姓名), sex (性别), birth (生日)
+CREATE TABLE student_table (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name CHAR(10) NOT NULL,
+  sex CHAR(2) DEFAULT '男',
+  birth DATE
+);
+
+-- 示例1：指定字段插入（推荐，即使表新增字段也不影响）
+INSERT INTO student_table (name, sex, birth) 
+VALUES ('张三', '男', '2000-01-01');
+
+-- 示例2：不指定字段（需按表结构顺序，id自增可填NULL）
+INSERT INTO student_table VALUES (NULL, '李四', '女', '2001-05-01');
+
+-- 示例3：批量插入（一次插3条，效率高）
+INSERT INTO student_table (name, sex, birth) 
+VALUES 
+('王五', '男', '1999-12-01'),
+('赵六', '女', '2002-03-01'),
+('孙七', '男', NULL); -- 生日可为NULL
+
+3. 关键注意事项
+自增主键（AUTO_INCREMENT）：插入时可填 NULL/ 省略该字段，MySQL 自动生成值；
+非空字段（NOT NULL）：必须赋值，否则报错；
+默认值（DEFAULT）：字段未赋值时，自动使用默认值（如示例中 sex 省略则填 男）；
+批量插入：数据量越大，批量插入比单条插入效率越高（推荐一次插 1000 条以内）。
+
+二、修改语句（UPDATE）
+核心作用：更新表中符合条件的记录（务必加 WHERE 条件，否则更新全表！）。
+1. 基础语法
+UPDATE 表名 
+SET 字段1 = 新值1, 字段2 = 新值2, ...
+WHERE 条件; -- 关键：筛选要更新的记录，不加则更新全表
+
+2. 实战示例
+sql
+-- 示例1：更新单条记录（按主键更新，最安全）
+UPDATE student_table 
+SET birth = '2000-02-01', sex = '男' 
+WHERE id = 1; -- 仅更新id=1的学生
+
+-- 示例2：更新多条记录（按条件筛选）
+UPDATE student_table 
+SET sex = '女' 
+WHERE name = '赵六'; -- 所有姓名为赵六的学生，性别改为女
+
+-- 示例3：基于其他字段更新（表达式赋值）
+UPDATE student_table 
+SET name = CONCAT(name, '_修改') -- 姓名后加“_修改”
+WHERE birth < '2000-01-01'; -- 2000年前出生的学生
+
+3. 关键注意事项
+必加 WHERE 条件：若省略 WHERE，会更新表中所有记录（生产环境极易造成数据灾难）；
+按主键更新：优先用主键（id）作为 WHERE 条件，精准更新单条记录，避免误更；
+事务保护：更新重要数据时，先开启事务，确认无误后再提交：
+BEGIN; -- 开启事务
+UPDATE student_table SET sex = '女' WHERE id = 2;
+-- 确认数据正确后提交
+COMMIT;
+-- 若错误，回滚事务
+-- ROLLBACK;
+
+关联更新：可通过 JOIN 更新关联表的数据（MySQL 专属）：
+-- 更新学生表，关联成绩表，将成绩<60的学生姓名加“_不及格”
+UPDATE student_table t1
+JOIN score_table t2 ON t1.id = t2.student_id
+SET t1.name = CONCAT(t1.name, '_不及格')
+WHERE t2.score < 60;
+
+三、删除语句（DELETE）
+核心作用：删除表中符合条件的记录（务必加 WHERE 条件，否则删除全表！）。
+1. 基础语法
+-- 删除符合条件的记录
+DELETE FROM 表名 WHERE 条件;
+
+-- 清空全表（慎用！不可恢复，比 DELETE 快）
+TRUNCATE TABLE 表名;
+
+2. 实战示例
+-- 示例1：删除单条记录（按主键删除，最安全）
+DELETE FROM student_table WHERE id = 5; -- 仅删除id=5的学生
+
+-- 示例2：删除多条记录（按条件筛选）
+DELETE FROM student_table WHERE sex = '女' AND birth > '2002-01-01';
+
+-- 示例3：清空全表（TRUNCATE，不可回滚）
+TRUNCATE TABLE student_table; -- 清空所有记录，自增主键重置为1
+
+3. 关键注意事项
+必加 WHERE 条件：省略 WHERE 会删除全表记录（生产环境禁止！）；
+DELETE vs TRUNCATE：
+特性	DELETE	                     TRUNCATE
+条件删除	支持（WHERE）	     不支持（清空全表）
+事务回滚	支持（InnoDB 引擎）    不支持（直接释放数据）
+自增主键	保留原最大值	     重置为 1
+执行速度	慢（逐行删除）	     快（释放数据页）
+软删除替代：重要数据不建议物理删除，可加 is_delete 字段标记删除（软删除）：
+-- 新增软删除字段
+ALTER TABLE student_table ADD COLUMN is_delete TINYINT DEFAULT 0;
+-- 标记删除（而非物理删除）
+UPDATE student_table SET is_delete = 1 WHERE id = 3;
+-- 查询时过滤已删除记录
+SELECT * FROM student_table WHERE is_delete = 0;
+总结
+插入（INSERT）：推荐「指定字段 + 批量插入」，利用自增主键和默认值简化赋值；
+修改（UPDATE）：必加 WHERE 条件，优先按主键更新，重要操作加事务保护；
+删除（DELETE）：必加 WHERE 条件，重要数据用软删除替代物理删除，清空全表用 TRUNCATE（慎用）。
+核心避坑点：UPDATE/DELETE 操作时，先写 WHERE 条件再写 SET/DELETE，避免误操作全表！
+
+29、
+关系代数是关系数据库的理论基础，它通过一组专用运算符对关系（表）进行操作，最终得到新的关系（结果表）。
+这些运算符分为两类：基本运算符（核心，不可替代）和扩展运算符（由基本运算符组合而来，简化操作）。
+我会按「运算符分类 + 作用 + SQL 对应写法 + 示例」的结构讲解，结合你熟悉的表（如 student、course），让抽象的理论落地。
+一、基本关系代数运算符（6 个核心）
+1. 选择（Selection）：σ（希腊字母 sigma）
+作用：从关系（表）中筛选出满足条件的行（记录），相当于 SQL 的 WHERE 条件。
+格式：σ<条件>(关系)
+SQL 对应：SELECT * FROM 表 WHERE 条件
+示例：
+关系代数：σsex='男'(student) → 筛选 student 表中性别为男的记录；
+SQL：SELECT * FROM student WHERE sex = '男';
+
+2. 投影（Projection）：π（希腊字母 pi）
+作用：从关系（表）中选择指定的列（字段），并自动去重，相当于 SQL 的 SELECT 字段列表。
+格式：π<字段1,字段2>(关系)
+SQL 对应：SELECT DISTINCT 字段1,字段2 FROM 表
+示例：
+关系代数：πname,birth(student) → 只取 student 表的姓名、生日列（去重）；
+SQL：SELECT DISTINCT name, birth FROM student;
+3. 笛卡尔积（Cartesian Product）：×
+
+作用：将两个关系（表）的行做 “全组合”，返回行数 = 表 A 行数 × 表 B 行数（即交叉连接），相当于 SQL 的 CROSS JOIN。
+格式：关系A × 关系B
+SQL 对应：SELECT * FROM A CROSS JOIN B
+示例：
+关系代数：student × course → student 表（2 行）和 course 表（3 行）的笛卡尔积，共 6 行；
+SQL：SELECT * FROM student CROSS JOIN course;
+
+4. 并（Union）：∪
+作用：将两个结构完全相同的关系（字段名、类型、顺序一致）合并，自动去重，相当于 SQL 的 UNION。
+格式：关系A ∪ 关系B
+前提：A 和 B 必须 “并兼容”（字段数、字段类型、字段顺序完全一致）；
+SQL 对应：SELECT * FROM A UNION SELECT * FROM B
+示例：
+假设有两个结构相同的表：student_2020（2020 级学生）、student_2021（2021 级学生）；
+关系代数：student_2020 ∪ student_2021 → 合并两届学生，去重；
+SQL：SELECT * FROM student_2020 UNION SELECT * FROM student_2021;
+
+5. 差（Difference）：-
+作用：返回 “在关系 A 中但不在关系 B 中” 的行，要求 A 和 B 并兼容，相当于 SQL 的 NOT IN/EXCEPT（MySQL 用 NOT IN，SQL Server/Oracle 用 EXCEPT）。
+格式：关系A - 关系B
+SQL 对应：SELECT * FROM A WHERE 主键 NOT IN (SELECT 主键 FROM B) 或 SELECT * FROM A EXCEPT SELECT * FROM B
+示例：
+关系代数：student - σbirth<'2000-01-01'(student) → 筛选 student 表中 2000 年及以后出生的学生；
+SQL（MySQL）：SELECT * FROM student WHERE id NOT IN (SELECT id FROM student WHERE birth < '2000-01-01');
+
+6. 重命名（Rename）：ρ（希腊字母 rho）
+作用：给关系（表）或字段起别名，解决字段名冲突（如笛卡尔积中两个表有同名字段），相当于 SQL 的 AS。
+格式：ρ<新表名(新字段1,新字段2)>(关系) 或 ρ<新表名>(关系)
+SQL 对应：SELECT 字段1 AS 新字段1 FROM 表 AS 新表名
+示例：
+关系代数：ρstu(s_id,s_name)(student) → 将 student 表重命名为 stu，id 字段重命名为 s_id，name 字段重命名为 s_name；
+SQL：SELECT id AS s_id, name AS s_name FROM student AS stu;
+
+二、扩展关系代数运算符（由基本运算符组合而来）
+1. 自然连接（Natural Join）：⋈
+作用：基于两个表的同名同类型字段做等值连接，自动去除重复字段，是最常用的连接方式。
+本质：笛卡尔积 + 选择（等值条件） + 投影（去重字段）；
+格式：关系A ⋈ 关系B
+SQL 对应：SELECT * FROM A NATURAL JOIN B
+示例：
+假设有 sc 表（student_id, course_id, score），与 student 表（id, name）的同名字段是 id/student_id（需先重命名）；
+关系代数：student ⋈ ρsc(student_id,course_id,score)(sc) → 按 student.id=sc.student_id 连接，返回学生 + 成绩信息；
+SQL：SELECT * FROM student NATURAL JOIN sc;
+
+2. 等值连接（Equijoin）
+作用：基于指定字段的等值条件做连接（无需字段名相同），保留重复字段，是自然连接的通用形式。
+本质：笛卡尔积 + 选择（等值条件）；
+SQL 对应：SELECT * FROM A JOIN B ON A.字段1 = B.字段2
+示例：
+关系代数：σstudent.id=sc.student_id(student × sc) → 等值连接 student 和 sc 表；
+SQL：SELECT * FROM student JOIN sc ON student.id = sc.student_id;
+
+3. 左外连接（Left Outer Join）：⟕
+作用：保留左表的所有行，右表无匹配行时补 NULL，相当于 SQL 的 LEFT JOIN。
+格式：关系A ⟕ 关系B
+SQL 对应：SELECT * FROM A LEFT JOIN B ON A.字段 = B.字段
+示例：
+关系代数：student ⟕ sc → 所有学生都显示，无成绩的学生 score 字段为 NULL；
+SQL：SELECT * FROM student LEFT JOIN sc ON student.id = sc.student_id;
+
+4. 右外连接（Right Outer Join）：⟖
+作用：保留右表的所有行，左表无匹配行时补 NULL，相当于 SQL 的 RIGHT JOIN。
+格式：关系A ⟖ 关系B
+SQL 对应：SELECT * FROM A RIGHT JOIN B ON A.字段 = B.字段
+
+5. 除（Division）：÷
+作用：解决 “查询满足所有条件的记录” 问题（如 “选了所有课程的学生”），是最复杂的扩展运算符。
+格式：关系A ÷ 关系B
+SQL 对应：需用分组 + 筛选实现（无直接运算符）；
+示例：
+需求：查询选了所有课程的学生；
+关系代数：πstudent_id,course_id(sc) ÷ πcourse_id(course) → 先取 sc 的学生 - 课程组合，除以所有课程，得到选了全部课程的学生 ID；
+SQL：
+SELECT student_id 
+FROM sc 
+GROUP BY student_id 
+HAVING COUNT(DISTINCT course_id) = (SELECT COUNT(*) FROM course);
+
+三、关系代数运算符 vs SQL 对应表（速查）
+关系代数运算符	作用	               SQL 核心语法
+σ（选择）	                筛选行	               WHERE 条件
+π（投影）	                筛选列	               SELECT 字段列表 + DISTINCT
+×（笛卡尔积）	全组合行	               CROSS JOIN
+∪（并）	                合并表（去重）        UNION
+-（差）	                求差集	                NOT IN / EXCEPT
+ρ（重命名）	别名	                AS
+⋈（自然连接）	同名字段等值连接	NATURAL JOIN
+⟕（左外连接）	保留左表所有行	LEFT JOIN ON
+÷（除）	                满足所有条件的记录	GROUP BY + HAVING + 子查询
+
+总结
+核心逻辑：关系代数运算符是 SQL 的 “理论原型”——SQL 的查询语句本质是关系代数运算符的语法封装；
+基础运算符：选择（σ）、投影（π）、笛卡尔积（×）是构建复杂查询的基础，结合并（∪）、差（-）、重命名（ρ）覆盖核心操作；
+扩展运算符：自然连接（⋈）、外连接（⟕/⟖）、除（÷）是基础运算符的组合，简化实际开发中的常用场景（如多表连接、全条件查询）；
+实用价值：理解关系代数能帮你拆解复杂 SQL 的逻辑，写出更高效、更符合数据库原理的查询语句。
+
+30、
+REGEXP（也写作 RLIKE）是 MySQL 中用于正则表达式匹配的关键字，核心作用是判断字符串是否符合指定的正则表达式规则，
+返回布尔值（匹配则返回结果，不匹配则过滤）。它比 LIKE 更灵活（LIKE 仅支持简单的 %/_ 通配符），能实现复杂的字符串模式匹配。
+一、核心语法与基础规则
+1. 基础语法
+SELECT 字段 FROM 表 WHERE 字段 REGEXP '正则表达式';
+-- 等价写法（RLIKE 是 REGEXP 的别名）
+SELECT 字段 FROM 表 WHERE 字段 RLIKE '正则表达式';
+匹配逻辑：只要字段中包含正则表达式匹配的子串，即判定为匹配（无需完全匹配整串，除非加锚点）；
+大小写：默认不区分大小写（如 'Bob' REGEXP 'bob' 匹配），区分大小写需用 REGEXP BINARY。
+2. 正则核心元字符（MySQL 支持）
+表格
+元字符	含义	                                                                示例	
+.	匹配任意单个字符（除换行）	                                'a1b' REGEXP 'a.b' → 匹配	
+^	匹配字符串开头	                                                'bob' REGEXP '^bob' → 匹配；'xbob' REGEXP '^bob' → 不匹配	
+$	匹配字符串结尾	                                                'bob' REGEXP 'bob$' → 匹配；'bobx' REGEXP 'bob$' → 不匹配	
+*	匹配前面字符 0 次或多次	                                'boooob' REGEXP 'bo*b' → 匹配；'bb' REGEXP 'bo*b' → 匹配	
++	匹配前面字符 1 次或多次	                                'boooob' REGEXP 'bo+b' → 匹配；'bb' REGEXP 'bo+b' → 不匹配	
+?	匹配前面字符 0 次或 1 次	                                'bob' REGEXP 'bo?b' → 匹配；'boob' REGEXP 'bo?b' → 不匹配	
+[]	字符集，匹配任意一个括号内的字符	                'x' REGEXP '[abcx]' → 匹配；'y' REGEXP '[abcx]' → 不匹配	
+[^...]	否定字符集，匹配任意一个括号外的字符	                'x' REGEXP '[^abc]' → 匹配；'a' REGEXP '[^abc]' → 不匹配	
+`	或，匹配多个模式中的一个	                                'bob' REGEXP 'bob|tom' → 匹配；'tom' REGEXP 'bob|tom' → 匹配
+{n}	匹配前面字符恰好 n 次	                                'boooob' REGEXP 'bo{4}b' → 匹配（4 个 o）	
+{n,}	匹配前面字符至少 n 次	                                'boooob' REGEXP 'bo{2,}b' → 匹配（≥2 个 o）	
+{n,m}	匹配前面字符 n~m 次	                                'boooob' REGEXP 'bo{2,4}b' → 匹配（2~4 个 o）	
+[0-9]	匹配数字（等价于 \d，但 MySQL 需转义为 \\d）	'a1b' REGEXP '[0-9]' → 匹配	
+[a-z]	匹配小写字母	                                                'Abc' REGEXP '[a-z]' → 匹配（bc 是小写）	
+
+二、高频实战示例
+1. 基础匹配（包含指定子串）
+-- 匹配 name 中包含 'bob' 的记录（等价于 LIKE '%bob%'）
+SELECT * FROM name_tb WHERE name REGEXP 'bob';
+2. 开头 / 结尾匹配（精准定位）
+-- 匹配 name 以 'bob' 开头的记录（等价于 LIKE 'bob%'）
+SELECT * FROM name_tb WHERE name REGEXP '^bob';
+
+-- 匹配 name 以 'bob' 结尾的记录（等价于 LIKE '%bob'）
+SELECT * FROM name_tb WHERE name REGEXP 'bob$';
+
+-- 匹配 name 恰好是 'bob' 的记录（等价于 name = 'bob'）
+SELECT * FROM name_tb WHERE name REGEXP '^bob$';
+3. 字符集 / 否定字符集匹配
+-- 匹配 name 中包含 a/b/c 任意一个字符的记录
+SELECT * FROM name_tb WHERE name REGEXP '[abc]';
+
+-- 匹配 name 开头不是 a/b/c，且紧跟 'bob' 的记录（你之前的需求优化版）
+SELECT * FROM name_tb WHERE name REGEXP '^[^abc]bob';
+
+-- 匹配 name 包含任意数字的记录
+SELECT * FROM name_tb WHERE name REGEXP '[0-9]'; -- 或 REGEXP '\\d'
+4. 多模式匹配（或逻辑）
+-- 匹配 name 包含 'bob' 或 'tom' 或 'jack' 的记录
+SELECT * FROM name_tb WHERE name REGEXP 'bob\|tom\|jack';
+5. 重复次数匹配
+-- 匹配 name 中包含 'b' 后跟 2~4 个 'o' 再跟 'b' 的记录（如 boob、booob、boooob）
+SELECT * FROM name_tb WHERE name REGEXP 'bo{2,4}b';
+6. 区分大小写匹配
+-- 仅匹配小写 'bob'，不匹配 'Bob'/'BOB'
+SELECT * FROM name_tb WHERE name REGEXP BINARY 'bob';
+
+三、关键注意事项
+1. MySQL 正则的特殊限制
+不支持部分高级正则特性（如反向预查 (?<!...) 仅 MySQL 8.0+ 支持，分组捕获 () 仅用于分组，无法提取结果）；
+\d/\w 等简写元字符需加双反斜杠 \\d/\\w（MySQL 会先解析一次反斜杠）。
+2. REGEXP vs LIKE（选择原则）
+表格
+场景	                                                   用 REGEXP	用 LIKE
+简单通配（开头 / 结尾 / 包含）	                     ❌ 冗余	✅ 更高效
+复杂模式（字符集 / 重复次数 / 或逻辑）	 ✅ 唯一选择	❌ 无法实现
+性能要求高（大数据量）	                      ❌ 较慢	✅ 更快（可利用索引）
+示例对比：
+-- 简单需求：name 以 bob 开头 → LIKE 更高效
+SELECT * FROM name_tb WHERE name LIKE 'bob%';
+
+-- 复杂需求：name 包含 3 个连续数字 → 只能用 REGEXP
+SELECT * FROM name_tb WHERE name REGEXP '[0-9]{3}';
+3. 空值处理
+若字段为 NULL，REGEXP 返回 NULL（不会匹配），需手动过滤：
+-- 匹配非 NULL 且包含 bob 的记录
+SELECT * FROM name_tb WHERE name IS NOT NULL AND name REGEXP 'bob';
+
+四、常见错误与解决方案
+错误现象	                                 原因	                                                                                                                解决方案	
+预期匹配的记录未返回	1. 忘记加 ^/$ 导致仅匹配子串；2. 元字符未转义（如 `需写|`）；3. 大小写问题	1. 按需加锚点；2. 特殊元字符加反斜杠转义；3. 用 REGEXP BINARY 区分大小写
+匹配结果包含多余记录	未加锚点，导致部分匹配（如 'xbobx' 匹配 ^bob$ 失败，但匹配 bob 成功）	按需求加 ^（开头）/$（结尾）限制整串匹配	
+报错 无效的正则表达式	正则语法错误（如未闭合的括号、非法元字符）	                                                检查正则语法，简化模式分步测试	
+
+总结
+核心功能：REGEXP 是 MySQL 实现复杂正则匹配的关键字，支持字符集、重复次数、或逻辑等高级模式，RLIKE 是其别名；
+关键规则：默认不区分大小写，需加 BINARY 区分；^/$ 锚点用于整串匹配；
+选择原则：简单通配用 LIKE（高效），复杂模式用 REGEXP（灵活）；
+避坑点：MySQL 正则需双反斜杠转义简写元字符，不支持所有高级正则特性。
+
+31、
+ 在 MySQL 预处理语句流程中，各个关键字的作用如下： 
+prepare：用于 创建预处理语句（如 PREPARE stmt FROM 'SELECT * FROM table WHERE id=?';）。    
+execute：用于 执行已创建的预处理语句（如 EXECUTE stmt USING @id;）。    
+deallocate：用于 释放预处理语句资源（如 DEALLOCATE PREPARE stmt;）。    
+using：用于在执行时 绑定参数（如 EXECUTE stmt USING @id;），但本身不触发执行。 
+
+32、
+类型	核心作用	                                 关键字	                                示例
+DDL	定义 / 修改 / 删除对象结构	 CREATE/ALTER/DROP	创建表、删库、修改字段
+DML	操作表数据	                 INSERT/UPDATE/DELETE	插入学生数据、修改成绩、删记录
+DQL	查询数据	                                 SELECT	                                查询总分最高的学生
+DCL	权限控制	                                 GRANT/REVOKE	                给用户授权查询权限
+
+33、ORDER BY score ASC NULLS FIRST 是 SQL 中用于排序的子句，
+核心作用是：将查询结果按 score 字段升序（从小到大） 排列，并且让 score 为 NULL 的记录排在所有非 NULL 记录的最前面。
+代码片段	                通俗解释
+ORDER BY score	指定排序的依据是 score 字段（比如成绩、分数）。
+ASC	                排序方向：升序（Ascending），即从小到大排列（如 0→10→100）；如果写 DESC 则是降序（从大到小），默认不写时也等价于 ASC。
+NULLS FIRST	处理 NULL 值的规则：强制让 score 字段为 NULL 的记录，排在排序结果的最开头；
+对应的反向规则是 NULLS LAST（让 NULL 值排在最后）。
+关键规则与数据库差异
+1. NULL 值排序的默认行为（新手易踩坑）
+不同数据库对 NULL 值的默认排序规则不同，这也是 NULLS FIRST/LAST 存在的意义：
+MySQL：默认将 NULL 视为 “最小值”，升序（ASC）时 NULL 排在最前，降序（DESC）时 NULL 排在最后
+（因此 MySQL 中 ORDER BY score ASC NULLS FIRST 等价于仅写 ORDER BY score ASC）；
+PostgreSQL/Oracle：默认升序（ASC）时 NULL 排在最后，降序（DESC）时 NULL 排在最前，因此需要显式写 NULLS FIRST/LAST 调整；
+SQL Server：不支持 NULLS FIRST/LAST 语法，需用 CASE 手动处理。
+总结
+核心功能：ORDER BY score ASC NULLS FIRST 让结果按 score 升序排列，且 NULL 值排在最前；
+关键差异：
+MySQL 中该写法等价于 ORDER BY score ASC（默认 NULL 升序在前）；
+PostgreSQL/Oracle 需显式写 NULLS FIRST 才能让 NULL 升序在前；
+兼容方案：SQL Server 用 CASE 标记 NULL 值实现相同效果。
+简单记：NULLS FIRST = 让 NULL 排最前，NULLS LAST = 让 NULL 排最后，ASC/DESC 控制非 NULL 值的排序方向
+
+34、select e + 0 FROM test1
+一、语句核心功能与解析
+这条 SQL 语句的核心目的是：将 test1 表中 e 字段的值（通常是字符串类型的数字）转换为数值类型，
+并返回转换后的结果（e + 0 是 MySQL 中一种极简的 “隐式类型转换” 技巧）。
+逐部分拆解：
+代码片段	含义 & 关键逻辑
+e + 0	核心操作：
+- 若 e 是字符串类型的数字（如 '123'、'45.67'），+ 0 会触发 MySQL 的隐式类型转换，将字符串转为数值（123、45.67）；
+- 若 e 本身是数值类型（INT/DECIMAL 等），e + 0 无实质变化，结果仍为原数值；
+- 若 e 是无法转换为数字的字符串（如 'abc'、'12a3'），转换后结果为 0；
+- 若 e 为 NULL，结果仍为 NULL。
+二、典型使用场景（为什么要写 e + 0？）
+这个写法看似 “多此一举”，但在实际开发中是解决「字符串数字转数值」的常用技巧，核心场景：
+1. 字符串数字转数值（最常用）
+当 e 字段是 VARCHAR 类型，但存储的是数字（如 '100'、'99.9'），需要以数值形式使用（如排序、计算）时：
+-- 示例：test1 表 e 字段为 VARCHAR 类型，值为 '123'、'45.6'、'abc'
+SELECT e, e + 0 FROM test1;
+返回结果：
+表格
+e	e + 0	说明
+'123'	123	字符串转整数
+'45.6'	45.6	字符串转小数
+'abc'	0	非数字字符串转数值为 0
+NULL	NULL	NULL 参与运算仍为 NULL
+2. 统一数值格式（消除字符串格式差异）
+若 e 字段的字符串数字有多余格式（如 ' 123 ' 含空格、'00123' 前导零），e + 0 会自动清理并转为标准数值：
+-- e 字段值为 ' 123 '、'0045.6'
+SELECT e, e + 0 FROM test1;
+返回结果：
+表格
+e	e + 0	说明
+' 123 '	123	去除空格转为整数
+'0045.6'	45.6	去除前导零转为小数
+3. 简化条件筛选（数值比较）
+若需筛选 e 字段的数值大于 100 的记录，直接用字符串比较可能出错（如 '99' > '100' 会返回 TRUE），转为数值后比较更准确：
+-- 错误：字符串比较（'99' > '100' → TRUE）
+SELECT * FROM test1 WHERE e > '100';
+
+-- 正确：转为数值后比较
+SELECT * FROM test1 WHERE e + 0 > 100;
+三、关键注意事项
+1. 隐式转换的规则（MySQL 特有）
+字符串转数值时，MySQL 会从左到右读取数字，遇到非数字字符停止：
+SELECT '123abc' + 0; -- 结果：123（读取到 'abc' 停止）
+SELECT 'abc123' + 0; -- 结果：0（开头非数字，直接转 0）
+空字符串 '' 或仅含空格的字符串 ' ' 转数值为 0：
+SELECT '' + 0; -- 结果：0
+SELECT '   ' + 0; -- 结果：0
+
+2. 性能与替代方案
+e + 0 是极简写法，但性能略低于显式转换函数（无本质差异，小数据量可忽略）；
+显式转换更易读，推荐在生产环境使用：
+-- 显式转整数（推荐，非数字返回 0）
+SELECT CAST(e AS UNSIGNED) FROM test1;
+-- 显式转小数（推荐）
+SELECT CAST(e AS DECIMAL(10,2)) FROM test1;
+-- MySQL 专用函数（非数字返回 NULL）
+SELECT CONVERT(e, SIGNED) FROM test1;
+
+3. 字段为数值类型时的效果
+若 e 本身是 INT/DECIMAL 等数值类型，e + 0 不会改变值，仅返回原数值：
+sql
+-- e 为 INT 类型，值为 123
+SELECT e, e + 0 FROM test1; -- 结果：123、123
+四、常见问题与解决方案
+表格
+问题现象	                                原因	                                                解决方案
+结果为 0 但预期是其他值	e 是无法转换的字符串（如 'abc'）	先过滤非数字字符串：SELECT e + 0 FROM test1 WHERE e REGEXP '^[0-9.]+$'
+结果为 NULL	                e 为 NULL	                                                处理 NULL：SELECT IFNULL(e + 0, 0) FROM test1
+小数精度丢失	                e 是高精度字符串小数	                用显式转换：SELECT CAST(e AS DECIMAL(19,4)) FROM test1
+
+总结
+核心功能：e + 0 是 MySQL 中通过隐式类型转换，将字符串类型的数字转为数值类型的极简写法；
+关键规则：非数字字符串转 0、NULL 转 NULL、数值类型无变化；
+实用建议：
+小数据量 / 临时查询可用 e + 0 简化写法；
+生产环境优先用 CAST()/CONVERT() 显式转换，提升代码可读性和可维护性；
+转换前建议过滤非数字字符串，避免得到意外的 0 值。
+
+35、
+主键（Primary Key，PK）和外键（Foreign Key，FK）是关系数据库中保证数据完整性的核心约束，前者用于唯一标识表中记录，
+后者用于关联不同表的记录，二者配合实现表之间的 “父子关联” 关系。
+一、主键（Primary Key）—— 表的 “唯一身份证”
+1. 核心定义
+主键是表中一个 / 多个字段的组合，用于唯一标识表中的每一行记录，且满足两个核心规则：
+唯一性：主键值在整张表中不能重复（如学生表的学号、订单表的订单号）；
+非空性：主键字段不能为 NULL（必须有值）。
+2. 通俗理解
+把学生表（student）比作班级花名册，“学号（sno）” 就是主键 —— 每个学生的学号唯一，且每个学生都必须有学号，不会出现 “无学号” 或 “学号重复” 的情况。
+3. 实战示例（创建主键）
+-- 方式1：创建表时定义主键（单字段主键，最常用）
+CREATE TABLE student (
+    sno INT PRIMARY KEY, -- 学号作为主键（唯一+非空）
+    sname VARCHAR(10) NOT NULL,
+    sex CHAR(2)
+);
+
+-- 方式2：复合主键（多个字段组合唯一，如成绩表的“学号+课程号”）
+CREATE TABLE grade (
+    sno INT,
+    cid INT,
+    score DECIMAL(5,2),
+    PRIMARY KEY (sno, cid) -- 复合主键：一个学生的一门课程只有一条成绩
+);
+4. 主键的核心特性
+一张表只能有一个主键（但复合主键可包含多个字段）；
+主键会自动创建唯一索引，查询效率极高；
+常用自增主键（如 INT AUTO_INCREMENT），无需手动赋值，数据库自动生成唯一值。
+二、外键（Foreign Key）—— 表之间的 “关联桥梁”
+1. 核心定义
+外键是表中的一个字段，其值引用另一张表的主键，用于建立和强制两个表之间的关联关系（父表：被引用的表，子表：含外键的表）。
+2. 通俗理解
+成绩表（grade）中的 “学号（sno）” 是外键，它引用学生表（student）的主键 “学号（sno）”—— 意味着成绩表中只能出现 “学生表中存在的学号”，不能给一个不存在的学生记录成绩，保证数据的 “参照完整性”。
+3. 实战示例（创建外键）
+-- 先创建父表（student，主键sno）
+CREATE TABLE student (
+    sno INT PRIMARY KEY,
+    sname VARCHAR(10) NOT NULL
+);
+
+-- 再创建子表（grade，外键sno引用student的sno）
+CREATE TABLE grade (
+    sno INT,
+    cid INT,
+    score DECIMAL(5,2),
+    PRIMARY KEY (sno, cid),
+    -- 定义外键约束
+    FOREIGN KEY (sno) REFERENCES student(sno)
+    -- 可选：级联操作（删除/更新父表数据时，子表的处理规则）
+    ON DELETE CASCADE -- 父表删除学生，子表该学生的成绩也删除
+    ON UPDATE CASCADE -- 父表更新学号，子表的学号也同步更新
+);
+4. 外键的核心规则
+外键的值必须是父表主键的已存在值，或为 NULL（若外键字段允许空）；
+子表不能引用父表中不存在的主键值（如成绩表不能插入 sno=9999 但学生表无此学号的记录）；
+父表中被引用的主键记录，若子表有关联数据，默认无法删除（需先删子表数据，或配置级联操作）。
+三、主键 vs 外键（核心区别）
+维度	   主键（PK）	   外键（FK）
+作用	   唯一标识本表记录	   关联另一张表的主键，建立表间关系
+唯一性	   必须唯一 	   可重复
+非空性	   必须非空	                   可空（除非约束）
+表中数量	   只能有一个	   可多个（关联多张表）
+索引	   自动创建唯一索引	   建议手动创建索引（提升关联查询效率）
+引用关系	   被外键引用	   引用主键
+四、外键的级联操作（实用扩展）
+外键可配置 “级联规则”，处理父表数据变更时子表的行为，常用规则：
+规则	                                含义
+ON DELETE CASCADE	删除父表记录时，自动删除子表关联记录
+ON UPDATE CASCADE	更新父表主键时，自动更新子表外键值
+ON DELETE SET NULL	删除父表记录时，子表外键值设为 NULL（需外键字段允许空）
+ON DELETE RESTRICT	父表有子表关联记录时，禁止删除（默认规则）
+总结
+主键：表的 “唯一身份证”，唯一且非空，用于标识本行记录，一张表仅一个；
+外键：表之间的 “关联桥梁”，引用另一张表的主键，保证数据参照完整性，一张表可多个；
+核心价值：主键保证本表数据唯一，外键保证表间数据关联的合法性，二者共同维护数据库的完整性。
+
+36、
+一、PV 和 UV 核心定义（通俗理解）
+PV 和 UV 是统计网站 / 产品访问量的核心指标，本质是 “访问次数” 和 “访问人数” 的区别，先看最直白的对比：
+表格
+指标	全称	                                核心定义	                                                                                                通俗例子
+PV	Page View（页面浏览量）	页面被加载 / 刷新的总次数（按 “次” 统计）	                                你打开某网页，刷新 3 次 → PV=4；你和同事各打开 1 次 → PV=2
+UV	Unique Visitor（独立访客数）	一定时间内（通常 1 天）访问页面的唯一用户数（按 “人 / 设备” 统计）	你用手机打开网页，刷新 10 次 → UV=1；你和同事各打开 1 次 → UV=2
+
+二、关键区别（新手必分清）
+1. 统计维度不同
+PV：“行为次数” 维度 → 只要页面被加载，不管是不是同一个用户，都计数 + 1；
+UV：“用户维度” → 同一用户（/ 设备）在统计周期内，无论访问多少次，只计 1 次。
+2. 统计依据不同
+PV 无去重逻辑，按请求日志直接计数；
+UV 需通过唯一标识去重，常见标识：
+前端：Cookie、LocalStorage 生成的唯一 ID；
+后端：用户账号 ID、设备号（IMEI）、IP + 设备指纹等；
+注：匿名访问时，UV 通常按 “Cookie/IP + 浏览器信息” 去重，可能存在少量误差（如同一用户换设备访问会被计为多个 UV）。
+3. 业务意义不同
+表格
+指标	业务价值	                                                                适用场景
+PV	反映页面的 “曝光 / 使用频次”，体现内容吸引力	统计文章阅读量、广告展示次数、功能使用频率
+UV	反映页面的 “真实访问人数”，体现用户规模	统计日活（DAU）、周活（WAU）、活动触达用户数
+
+三、实战示例（SQL 统计 PV/UV）
+假设你有一张访问日志表 page_access_log，结构如下：
+字段名	         类型	                          说明
+log_id	         INT	                          日志 ID
+user_id	         VARCHAR(50)	          用户唯一 ID（未登录则为设备 ID）
+page_url	         VARCHAR(200)         访问的页面 URL
+access_time       DATETIME	          访问时间
+1. 统计某页面单日 PV（页面浏览量）
+-- 统计2026-03-16 首页的PV
+SELECT COUNT(*) AS pv
+FROM page_access_log
+WHERE page_url = '/index' 
+  AND DATE(access_time) = '2026-03-16';
+逻辑：直接统计符合条件的日志行数 → 每一行对应 1 次页面访问。
+
+2. 统计某页面单日 UV（独立访客数）
+-- 统计2026-03-16 首页的UV（按user_id去重）
+SELECT COUNT(DISTINCT user_id) AS uv
+FROM page_access_log
+WHERE page_url = '/index' 
+  AND DATE(access_time) = '2026-03-16';
+逻辑：用 DISTINCT 对 user_id 去重，统计唯一用户数 → 同一 user_id 多次访问只计 1 次。
+
+3. 进阶：统计单日所有页面的 PV/UV
+SELECT 
+  page_url,
+  COUNT(*) AS pv,
+  COUNT(DISTINCT user_id) AS uv
+FROM page_access_log
+WHERE DATE(access_time) = '2026-03-16'
+GROUP BY page_url;
+
+四、常见误区
+UV ≠ 真实人数：UV 按 “设备 / 账号” 统计，若同一人用 2 个手机访问，会被计为 2 个 UV；
+刷新页面影响 PV 但不影响 UV：用户刷新 10 次页面，PV+10，UV 仍为 1；
+统计周期：UV 默认按 “自然日” 统计，PV 无固定周期（可按小时 / 天 / 周）；
+PV 高≠UV 高：比如一篇爆款文章，1000 个用户各访问 5 次 → PV=5000，UV=1000。
+
+五、扩展指标（衍生概念）
+VV（Visit View，访问次数）：用户一次会话内的页面浏览次数（比如用户打开网站，浏览 3 个页面后关闭，VV=3）；
+IP 数：按 IP 地址去重的访问数（同一 IP 下多个用户访问，只计 1 次，精度低于 UV）；
+PV/UV 比值：反映用户平均访问深度（比值越高，说明用户单次访问浏览的页面越多）。
+
+总结
+核心区别：
+PV 是 “页面被访问的总次数”（无去重）；
+UV 是 “一定时间内访问页面的唯一用户数”（按用户 / 设备去重）；
+统计逻辑：
+PV 直接 COUNT(*) 即可；
+UV 需 COUNT(DISTINCT 唯一标识)；
+业务价值：PV 看频次，UV 看规模，两者结合能更全面反映页面的访问质量。
+简单记：PV 记 “次数”，UV 记 “人数” —— 比如一家奶茶店，一天有 100 个顾客（UV=100），总共卖了 150 杯奶茶（PV=150）。
+
+37、
+一、DROP 核心定义
+DROP 是 SQL 中 DDL（数据定义语言） 的核心关键字，核心作用是永久删除数据库对象（包括数据库、表、索引、视图、触发器、存储过程等），
+且操作不可逆（删除后无法通过常规手段恢复，除非有备份）。
+简单说：DROP 是 “彻底删除”—— 不仅删数据，还删对象的结构（比如 DROP TABLE 会删掉表的字段、主键、索引等所有结构，
+且表内数据全部丢失）。
+
+二、DROP 核心用法（按使用频率排序）
+1. 删除数据库（风险极高）
+-- 基本写法：删除指定数据库（若不存在会报错）
+DROP DATABASE test_db;
+
+-- 安全写法（MySQL 专属）：先判断存在再删除，避免报错
+DROP DATABASE IF EXISTS test_db;
+⚠️ 注意：删除数据库会删掉库内所有表、数据，生产环境务必谨慎！
+
+2. 删除表（最常用）
+-- 基本写法：删除指定表
+DROP TABLE student;
+
+-- 安全写法：判断存在再删除
+DROP TABLE IF EXISTS student;
+
+-- 批量删除表（用逗号分隔）
+DROP TABLE IF EXISTS student, grade, course;
+关键特性：
+删除表后，表的结构、数据、索引、约束全部消失；
+MySQL 中，DROP TABLE 会自动提交事务，无法 ROLLBACK 回滚。
+
+3. 删除索引
+-- 标准写法：ALTER TABLE + DROP INDEX
+ALTER TABLE student DROP INDEX idx_student_name;
+
+-- MySQL 专属简化写法
+DROP INDEX idx_student_name ON student;
+说明：索引删除后，仅影响查询性能，表数据和结构不受影响。
+
+4. 删除视图 / 触发器 / 存储过程
+-- 删除视图
+DROP VIEW IF EXISTS view_student_grade;
+
+-- 删除触发器
+DROP TRIGGER IF EXISTS trg_student_insert;
+
+-- 删除存储过程（MySQL）
+DROP PROCEDURE IF EXISTS proc_get_student;
+
+三、DROP 与易混关键字的区别（新手必分清）
+1. DROP vs DELETE（最易混淆）
+维度	DROP（DDL）	                DELETE（DML）
+操作对象	数据库对象（库、表、索引）	表中的数据行
+影响范围	删结构 + 数据（不可逆）	仅删数据（可恢复）
+语法示例	DROP TABLE student;	DELETE FROM student WHERE sno=1909;
+事务支持	自动提交，无法回滚	                 可在事务中执行，支持回滚
+自增主键	表被删后自增属性消失	自增主键值不会重置
+2. DROP vs TRUNCATE
+维度	DROP	T                              RUNCATE（DDL）
+操作对象	删整个表（结构 + 数据）	清空表数据（保留表结构）
+数据恢复	不可恢复	                                数据不可恢复（但表结构还在）
+语法示例	DROP TABLE student;	TRUNCATE TABLE student;
+自增主键	表删除后无自增属性	                自增主键值重置为初始值（如 1）
+
+四、DROP 的关键特性
+1. 不可逆性
+DROP 操作是 “永久删除”—— 比如 DROP TABLE 后，表的结构和数据全部从磁盘上移除，MySQL 没有 “回收站” 机制，只能通过备份恢复。
+2. 权限要求
+执行 DROP 需对应权限：
+删除数据库 / 表：需 DROP 权限；
+删除索引：需 ALTER 权限；
+生产环境中，应严格限制普通用户的 DROP 权限。
+3. 级联删除（部分数据库支持）
+MySQL：默认不支持级联删除表（比如父表有外键关联子表，直接 DROP 父表会报错），需先删外键约束或用 CASCADE：
+-- 级联删除父表（同时删除关联的外键约束）
+DROP TABLE IF EXISTS student CASCADE;
+PostgreSQL/Oracle：支持 CASCADE 级联删除依赖对象（如视图、外键）。
+
+五、安全使用建议（生产环境必看）
+先备份再删除：执行 DROP 前，务必备份数据库 / 表（比如用 mysqldump 导出）；
+用 IF EXISTS：避免因对象不存在导致 SQL 执行报错，影响批量脚本；
+低峰期执行：删除大表时会锁表，选择业务低峰期操作；
+先测试再上线：在测试环境验证 DROP 语句，确认无依赖后再到生产环境执行。
+
+总结
+核心作用：DROP 是 DDL 关键字，永久删除数据库对象（库、表、索引等），操作不可逆；
+核心区别：
+和 DELETE 比：DROP 删结构 + 数据，DELETE 仅删数据；
+和 TRUNCATE 比：DROP 删表结构，TRUNCATE 仅清空数据；
+安全原则：生产环境用 DROP 务必加 IF EXISTS，先备份、再测试、低峰期执行。
+简单记：DROP = “删根”—— 删表就删光所有，删库就删光一切，务必慎之又慎！
+
+38、
+虽然 GROUP BY 在逻辑执行顺序上早于 SELECT，但 MySQL 等主流数据库支持在 GROUP BY 中引用 SELECT 里定义的别名（如 age_cut），
+本质是数据库的 “语法糖”（解析优化），而非打破执行顺序。
+我分「执行顺序本质」「别名可用原因」「验证示例」三层讲清楚：
+
+一、先明确：SQL 的「逻辑执行顺序」vs「语法书写顺序」
+1. 语法书写顺序（你写代码的顺序）
+SELECT ...  -- 1. 写在最前面
+FROM ...    -- 2.
+WHERE ...   -- 3.
+GROUP BY ...-- 4.
+HAVING ...  -- 5.
+ORDER BY ...-- 6.
+2. 逻辑执行顺序（数据库实际运行的顺序）
+1. FROM → 2. WHERE → 3. GROUP BY → 4. HAVING → 5. SELECT → 6. ORDER BY
+✅ 核心：逻辑上 GROUP BY 确实在 SELECT 之前执行，理论上 GROUP BY 阶段还没有 SELECT 定义的 age_cut 别名。
+
+二、为什么 GROUP BY 能引用 SELECT 的别名？（关键）
+这是 MySQL（以及 PostgreSQL、Oracle 等）的解析优化机制—— 数据库在执行前会先做「语法解析」，
+把 SELECT 中定义的别名和对应的表达式做 “绑定”，让 GROUP BY/HAVING/ORDER BY 都能引用这个别名。
+具体到你的代码：
+SELECT
+    CASE
+        WHEN age < 25 OR age IS NULL THEN '25岁以下'
+        ELSE '25岁及以上'
+    END AS age_cut,  -- 定义别名 age_cut 对应这个 CASE 表达式
+    COUNT(*) AS number
+FROM user_profile
+GROUP BY age_cut;   -- 数据库解析时，自动把 age_cut 替换为上面的 CASE 表达式
+等价于数据库实际执行的是：
+SELECT
+    CASE
+        WHEN age < 25 OR age IS NULL THEN '25岁以下'
+        ELSE '25岁及以上'
+    END AS age_cut,
+    COUNT(*) AS number
+FROM user_profile
+GROUP BY
+    CASE
+        WHEN age < 25 OR age IS NULL THEN '25岁以下'
+        ELSE '25岁及以上'
+    END;  -- 别名被替换为原表达式
+
+三、哪些子句能引用 SELECT 别名？（总结）
+表格
+子句	                 能否引用 SELECT 别名	原因
+GROUP BY	✅ 能（MySQL/Oracle）	解析阶段替换别名为原表达式，逻辑上等价于分组原表达式
+HAVING	                ✅ 能	                                同 GROUP BY，解析优化后替换
+ORDER BY	✅ 能（所有数据库）	ORDER BY 在 SELECT 之后执行，此时别名已生成，是最安全的引用场景
+WHERE	               ❌ 不能	                                WHERE 在 SELECT 之前执行，此时别名还未生成，数据库无法解析
+反例（WHERE 引用别名会报错）：
+-- ❌ 错误：WHERE 执行在 SELECT 之前，没有 age_cut 别名
+SELECT
+    CASE WHEN age <25 THEN '25岁以下' ELSE '25岁及以上' END AS age_cut
+FROM user_profile
+WHERE age_cut = '25岁以下';
+
+-- ✅ 正确：WHERE 中必须用原表达式
+SELECT
+    CASE WHEN age <25 THEN '25岁以下' ELSE '25岁及以上' END AS age_cut
+FROM user_profile
+WHERE age < 25 OR age IS NULL;
+
+四、使用别名的注意事项
+兼容性：虽然 MySQL/Oracle 支持 GROUP BY 引用别名，但部分小众数据库（如早期 SQLite）不支持，最稳妥的写法是「GROUP BY 写原表达式」（和 SELECT 中的 CASE 一致）；
+可读性：用别名能避免重复写冗长的 CASE 表达式，代码更简洁（这也是数据库支持该语法的核心目的）；
+性能：引用别名和写原表达式的性能完全一致（数据库会解析为同一逻辑），无需担心性能损耗。
+
+总结
+逻辑执行顺序上，GROUP BY 确实在 SELECT 之前，但数据库通过解析优化，把 SELECT 的别名替换为原表达式，因此 GROUP BY 能引用别名；
+核心规则：
+GROUP BY/HAVING/ORDER BY 可引用 SELECT 别名；
+WHERE 不可引用（执行顺序太早）；
+实践建议：优先用别名（简洁），若需兼容所有数据库，可把 GROUP BY 替换为原表达式。
+简单记：别名是 “语法糖”，数据库会自动替换成原表达式，所以 GROUP BY 能用，但 WHERE 不能用～
+
+39、
+在 SQL（尤其是 MySQL）中，针对 DATETIME 类型数据计算时间差，核心用 TIMESTAMPDIFF()（最灵活），
+辅助用 DATEDIFF()/TIMEDIFF()，我按「常用程度 + 场景」帮你梳理清楚：
+一、核心函数：TIMESTAMPDIFF（推荐，支持任意时间单位）
+语法
+TIMESTAMPDIFF(时间单位, 开始时间, 结束时间)
+时间单位：可指定 SECOND（秒）、MINUTE（分）、HOUR（小时）、DAY（天）、MONTH（月）、YEAR（年）等；
+计算逻辑：结束时间 - 开始时间，返回整数（差值为负则结果为负）。
+实战示例（计算两个 DATETIME 的时间差）
+-- 示例1：计算小时差（比如登录时间和登出时间）
+SELECT TIMESTAMPDIFF(HOUR, '2026-03-18 08:30:00', '2026-03-18 15:45:00') AS hour_diff;
+-- 结果：7（实际差7小时15分，按小时取整）
+
+-- 示例2：计算分钟差（保留更细粒度）
+SELECT TIMESTAMPDIFF(MINUTE, '2026-03-18 08:30:00', '2026-03-18 15:45:00') AS minute_diff;
+-- 结果：435（7*60+15=435分钟）
+
+-- 示例3：计算天数差（跨天场景）
+SELECT TIMESTAMPDIFF(DAY, '2026-03-10 12:00:00', '2026-03-18 10:00:00') AS day_diff;
+-- 结果：7（不足完整8天，按天取整
+二、辅助函数 1：DATEDIFF（仅计算天数差）
+语法
+DATEDIFF(结束时间, 开始时间)
+特点：只返回「天数差」，忽略时分秒（哪怕差 23 小时，也算 0 天）；
+适用场景：仅需统计 “日期差”，无需时分秒的场景。
+示例
+SELECT DATEDIFF('2026-03-18 15:45:00', '2026-03-18 08:30:00') AS day_diff;
+-- 结果：0（同一天，哪怕差7小时）
+
+SELECT DATEDIFF('2026-03-18 01:00:00', '2026-03-17 23:00:00') AS day_diff;
+-- 结果：1（跨天就算1天，忽略小时差）
+
+三、辅助函数 2：TIMEDIFF（返回时间格式的差值）
+语法
+TIMEDIFF(结束时间, 开始时间)
+特点：返回 TIME 类型的差值（格式：HH:MM:SS），仅支持「同一日期的时间差」（跨天也可，但结果是实际小时数）；
+限制：参数必须都是 TIME 或 DATETIME，不能混合日期和字符串。
+示例
+SELECT TIMEDIFF('2026-03-18 15:45:00', '2026-03-18 08:30:00') AS time_diff;
+-- 结果：07:15:00（直接返回时分秒格式）
+
+SELECT TIMEDIFF('2026-03-19 01:00:00', '2026-03-18 23:00:00') AS time_diff;
+-- 结果：02:00:00（跨天的小时差）
+
+四、函数对比（选哪个？）
+表格
+函数	                                                 适用场景	                                                返回值类型	优势
+TIMESTAMPDIFF	                                任意时间单位（时 / 分 / 秒 / 天）	整数	                灵活，可指定粒度，推荐首选
+DATEDIFF	                                                仅需天数差	                                整数	                简洁，忽略时分秒
+TIMEDIFF	                                                需时分秒格式的时间差	                TIME 类型	                直观展示小时：分钟：秒
+
+五、实战场景（计算用户停留时长）
+-- 表结构：user_behavior(id, user_id, enter_time(DATETIME), leave_time(DATETIME))
+-- 需求：计算每个用户的停留时长（分钟）
+SELECT 
+  user_id,
+  TIMESTAMPDIFF(MINUTE, enter_time, leave_time) AS stay_minute,
+  -- 也可转为小时（保留1位小数）
+  ROUND(TIMESTAMPDIFF(SECOND, enter_time, leave_time)/3600, 1) AS stay_hour
+FROM user_behavior;
+
+总结
+计算 DATETIME 时间差首选 TIMESTAMPDIFF，可灵活指定时间单位（时 / 分 / 秒 / 天）；
+仅需天数差用 DATEDIFF，需时分秒格式用 TIMEDIFF；
+核心逻辑：TIMESTAMPDIFF(单位, 开始时间, 结束时间)，记住「先单位，后开始，最后结束」的参数顺序。
+简单记：要数字（如几小时）用 TIMESTAMPDIFF，要格式（如 07:15:00）用 TIMEDIFF，只算天数用 DATEDIFF～
+
+40、
+在 SQL（尤其是 MySQL/SQLite）中，MOD() 函数和 % 都是用来计算取模（求余数） 的，但二者并非完全等价，核心区别在于语法规范、兼容性、对负数的处理。
+一、核心共性：都是求余数
+先明确基础：无论是 MOD(a, b) 还是 a % b，核心功能都是计算 a ÷ b 的余数（比如 7 % 3 = 1，MOD(7,3) = 1）。
+-- 两者结果完全一致（正数场景）
+SELECT MOD(10, 3);  -- 输出 1
+SELECT 10 % 3;      -- 输出 1
+
+SELECT MOD(25, 4);  -- 输出 1
+SELECT 25 % 4;      -- 输出 1
+
+二、核心区别（3 个关键）
+1. 语法形式与兼容性（最核心）
+表格
+特性	                MOD () 函数	                                   % 运算符
+语法形式	                函数调用：MOD(被除数, 除数)	                   运算符：被除数 % 除数
+MySQL 支持度	✅ 完全支持	                                   ✅ 完全支持
+SQLite 支持度	✅ 完全支持	                                   ❌ 不支持（SQLite 无 % 取模）
+SQL Server 支持度	❌ 无 MOD ()，用 % 或 MOD() 需自定义	   ✅ 支持 %（核心取模方式）
+通用规范	                更贴近 SQL 标准函数	                                   属于数据库扩展（非通用）
+👉 实战建议：
+若代码需要兼容 SQLite，必须用 MOD()（SQLite 不认 % 取模）；
+若只在 MySQL/SQL Server 中使用，% 更简洁，MOD() 更易读（尤其复杂表达式）。
+
+2. 对负数的处理（MySQL 中）
+MySQL 中 MOD() 和 % 对负数的余数符号规则一致（余数符号和被除数一致），但写法上有细微差异：
+-- 被除数为负，余数为负（两者结果一致）
+SELECT MOD(-10, 3);  -- 输出 -1
+SELECT -10 % 3;      -- 输出 -1
+
+-- 除数为负，余数符号仍随被除数（两者结果一致）
+SELECT MOD(10, -3);  -- 输出 1
+SELECT 10 % -3;      -- 输出 1
+3. 表达式复杂度
+% 是运算符，在复杂表达式中需注意优先级（比如和加减乘除混合时，需加括号）；
+MOD() 是函数，参数边界清晰，优先级明确，可读性更高。
+-- 复杂表达式：% 需加括号，否则优先级错误
+SELECT (10 + 5) % 4;  -- 正确：15%4=3
+SELECT 10 + 5 % 4;    -- 错误：先算5%4=1，再算10+1=11（非预期）
+
+-- MOD() 无需括号，逻辑更清晰
+SELECT MOD(10 + 5, 4);  -- 直接输出 3，无优先级问题
+
+三、各数据库取模用法总结（避坑）
+表格
+数据库	                推荐取模方式	    示例
+MySQL	                % 或 MOD() 均可	    10 % 3 / MOD(10,3) → 1
+SQLite	                仅 MOD()	                    MOD(10,3) → 1（10%3 报错）
+SQL Server	仅 %	                    10 % 3 → 1（无 MOD () 函数）
+PostgreSQL	% 或 MOD()	    10 % 3 / MOD(10,3) → 1
+
+四、实战场景（用对工具）
+场景 1：筛选奇数行（MySQL）
+-- 简洁写法（%）
+SELECT * FROM employees WHERE id % 2 = 1;
+
+-- 兼容写法（MOD()，可适配 SQLite）
+SELECT * FROM employees WHERE MOD(id, 2) = 1;
+场景 2：计算时间差的余数（比如取分钟数）
+
+-- 计算总秒数对应的分钟余数（比如 150 秒 → 30 秒）
+SELECT MOD(150, 60);  -- 输出 30（比 150 % 60 更易读）
+
+总结
+核心功能：MOD(a,b) 和 a%b 都是求 a÷b 的余数，正数场景下结果完全一致；
+关键差异：% 是运算符（MySQL/SQL Server 支持，SQLite 不支持），MOD() 是函数（MySQL/SQLite/PostgreSQL 通用）；
+实战选择：需跨库兼容（如 SQLite+MySQL）用 MOD()，仅 MySQL 中用 % 更简洁，复杂表达式优先用 MOD() 避免优先级错误。
+
+41、
+SQL 索引高频面试题（精选 + 标准答案）
+1. 什么是索引？为什么要用索引？
+答案：索引是数据库表中一列或多列的值进行排序的一种结构，类似书的目录。
+作用：加快 SELECT 查询速度，避免全表扫描。代价：会减慢 INSERT/UPDATE/DELETE，并占用额外存储空间。
+
+2. 索引的优缺点？
+答案优点：
+大幅提高查询、排序、分组速度
+减少数据库扫描的数据量
+缺点：
+写入（增删改）变慢
+占用额外磁盘空间
+过多索引会导致优化器选择困难
+
+3. 常见索引类型有哪些？
+答案
+普通索引：最基本，仅加速查询
+唯一索引：列值不能重复，可加速
+主键索引：特殊唯一索引，非空，一张表一个
+联合索引：多列组合成一个索引
+全文索引：用于文本模糊匹配（like '% xxx%'）
+聚簇索引（InnoDB）：数据和索引存在一起，叶子节点就是整行数据
+
+4. 什么是聚簇索引和非聚簇索引？
+答案
+聚簇索引：索引结构和数据存在一起，叶子节点就是完整数据行。InnoDB 主键就是聚簇索引。
+非聚簇索引：索引和数据分开，叶子节点存的是指向数据的地址（或主键）。
+
+5. 联合索引最左前缀原则是什么？
+答案联合索引 (a,b,c) 相当于建立了：
+(a)
+(a,b)
+(a,b,c)
+查询必须从最左边列开始，中间不能断，否则索引失效。
+例如：where a=? → 走索引
+where a=? and b=? → 走
+where b=? → 不走
+where a=? and c=? → 只用到 a
+
+6. 哪些情况会导致索引失效？
+答案（高频）
+使用 !=、<>、is not null
+对索引列运算 / 函数（where year(date)=2025）
+like '% xxx' 以通配符开头
+隐式类型转换（字符串数字混用）
+违反最左前缀原则
+使用 or 且一侧无索引
+
+7. 为什么不建议每张表建太多索引？
+答案
+增删改时需要同步更新所有索引，性能变差
+占用大量存储空间
+优化器选择成本变高，可能选错索引
+
+8. 主键索引和唯一索引区别？
+答案
+主键一定非空，唯一索引可以有一个 NULL
+一张表只能一个主键，可多个唯一索引
+InnoDB 中主键是聚簇索引，唯一索引是非聚簇
+
+9. 什么是回表？如何避免？
+答案通过普通索引查到主键，再通过主键去聚簇索引查完整数据，这叫回表。
+避免方法：建立覆盖索引，让查询的字段都包含在索引里，不需要回表。
+
+10. 索引设计原则（必背）
+答案
+优先在 where、join、order by、group by 字段建索引
+区分度低的字段不建索引（性别、状态）
+使用联合索引代替多个单值索引
+遵循最左前缀
+控制索引数量
+利用覆盖索引避免回表
+
+11. InnoDB 为什么建议必须建主键？
+答案
+InnoDB 是聚簇索引组织表，没有主键会自动生成隐藏列做主键
+效率低、不可控
+主键索引性能最好，也利于关联、排序
+
+12. 什么是索引下推？
+答案
+MySQL 5.6+ 优化。在索引遍历过程中，对索引中包含的字段先做判断，过滤不满足条件的记录，减少回表次数。
+
+42、
+先记住 2 个变量（它们是 “记忆工具”）
+@tmp   记住【上一行的 userid】
+@rank  记住【当前排名是几】
+这两个变量全程跟着每一行走，一行一行更新。
+
+核心代码（你最晕的地方）
+if(@tmp = userid,      -- 判断：现在的 userid 和 上一行的一样吗？
+    @rank := @rank +1, -- 一样 → 排名+1
+    @rank :=1          -- 不一样 → 排名重置为1
+) as new_rank,
+
+@tmp := userid as tmp  -- 把当前用户id存起来，给【下一行】用
+我用真实数据一行一行走一遍，你马上懂！
+
+假设数据已经按 userid, inttime 排好序：
+userid | changjing | inttime
+--------------------------------
+1001   | 首页      | 08:00
+1001   | 购物车    | 08:05
+1001   | 我的      | 08:10
+1002   | 首页      | 09:00
+1002   | 订单      | 09:02
+
+开始一行一行执行（超级关键）
+第 1 行：userid=1001
+@tmp 一开始是 NULL
+@rank 一开始是 NULL
+
+1. 判断 @tmp(=NULL) = 1001？ → 不相等
+2. 所以 new_rank = 1
+3. 把 @tmp 改成 1001
+4. 把 @rank 改成 1
+结果：new_rank = 1
+
+第 2 行：userid=1001
+现在 @tmp=1001，@rank=1
+
+1. 判断 @tmp(1001) = 当前 userid(1001) → 相等
+2. new_rank = 1 +1 = 2
+3. @tmp 还是 1001
+4. @rank 变成 2
+
+结果：new_rank = 2
+
+第 3 行：userid=1001
+@tmp=1001, @rank=2
+
+1. 相等 → rank+1
+2. new_rank = 3
+
+结果：new_rank =3
+
+第 4 行：userid=1002（换人了！）
+@tmp=1001, @rank=3
+
+1. 判断 1001 = 1002？ → 不相等
+2. new_rank 重置为 1
+3. @tmp 变成 1002
+4. @rank 变成 1
+
+结果：new_rank=1
+
+第 5 行：userid=1002
+@tmp=1002, @rank=1
+
+1. 相等 → +1
+2. new_rank=2
+
+结果：new_rank=2
+
+最终排名结果（你看！完美分组排名！）
+userid | changjing | new_rank
+1001   | 首页      | 1
+1001   | 购物车    | 2
+1001   | 我的      | 3
+1002   | 首页      | 1
+1002   | 订单      | 2
+这就是：
+同一个用户排名递增，换用户重新从 1 开始！
+
+最后一句你一定懂了：
+where t.new_rank <=2
+就是：每个用户只保留前 2 个场景！
+
+终极总结（背会这 3 句）
+@tmp 记住上一个用户是谁
+@rank 记住当前排名
+一样的用户 → 排名 + 1，不一样 → 重置 1
+这就是 MySQL 分组内排序（Top N） 的底层逻辑！
+
+43、
+group_concat(changjing separator '-') 
+一句话：把同一组里的多行字符串，按指定符号拼接成一行。
+
+1. 它是干什么的？
+GROUP_CONCAT(字段)= 分组内拼接函数
+作用：同一个用户（同一个组）的多行数据 → 拼成一行字符串
+你这句：
+group_concat(changjing separator '-')
+意思是：
+把同一个用户的所有场景（changjing），用 - 连起来
+
+2. 举个最直观的例子（一看就懂）
+假设你现在的数据是这样（同一个用户的前 2 个场景）：
+userid | changjing
+1001   | 首页
+1001   | 购物车
+执行：
+group_concat(changjing separator '-')
+结果：
+首页-购物车
+再看另一个用户：
+userid | changjing
+1002   | 我的
+1002   | 订单
+拼接结果：
+我的-订单
+
+3. SEPARATOR '-' 是什么？
+SEPARATOR '-'= 用什么符号连接
+你可以随便换：
+group_concat(changjing separator ',')   → 首页,购物车
+group_concat(changjing separator '|')   → 首页|购物车
+group_concat(changjing separator '')    → 首页购物车
+不写 separator 默认用逗号：
+group_concat(changjing) → 首页,购物车
+
+4. 它为什么要和 GROUP BY 一起用？
+因为：GROUP_CONCAT 必须分组才能拼接！
+你这句 SQL 最后：
+group by t.userid
+意思：按用户分组 → 每个用户的场景拼在一起
+
+5. 结合你整条 SQL 的最终效果（最关键）
+你前面已经筛选出：每个用户 前 2 个最早访问的场景
+userid | changjing
+1001   | 首页
+1001   | 购物车
+1002   | 我的
+1002   | 订单
+然后：
+group_concat(changjing separator '-')
+得到：
+userid | 拼接结果
+1001   | 首页-购物车
+1002   | 我的-订单
+再套上 concat()：
+concat(userid, '-', 拼接结果)
+最终输出：
+1001-首页-购物车
+1002-我的-订单
+
+6. 超级总结（背会这 3 句）
+GROUP_CONCAT (字段) = 分组内把多行拼成一行
+SEPARATOR '-' = 用 - 连接
+必须配合 GROUP BY 使用
+
+44、
+核心函数：substring_index
+一句话解释
+substring_index(字符串, 分隔符, 取第几段)
+正数：从左边数
+负数：从右边数
+
+假设 game = "A-B-C-D"
+1. substring_index(game,"-",0)
+substring_index(game,"-",0) a0
+取 0 段
+结果：空字符串
+2. substring_index(game,"-",1)
+substring_index(game,"-",1) a1
+从左数，取 第 1 段
+结果：A
+3. substring_index(game,"-",2)
+substring_index(game,"-",2) a2
+从左数，取 前 2 段
+结果：A-B
+4. substring_index(game,"-",3)
+substring_index(game,"-",3) a3
+从左数，取 前 3 段
+结果：A-B-C
+5. substring_index(game,"-",-1)
+substring_index(game,"-",-1) "a-1"
+-1 = 从右边数第 1 段
+结果：D
+6. substring_index(substring_index(game,"-",2),"-",-1)
+substring_index(
+    substring_index(game,"-",2),  👉 先取前2段：A-B
+"-",-1) "a(a-1)"                  👉 再取最后1段
+结果：B
+完整示例（game = "A-B-C-D"）
+表格
+表达式	结果
+a0	（空）
+a1	A
+a2	A-B
+a3	A-B-C
+a-1	D
+a(a-1)	B
+
+超级总结（背会这 3 句）
+substring_index(str, sep, N)
+N>0 → 左数前 N 段
+N<0 → 右数后 |N| 段
+
+45、
+MySQL 肯定有 REPLACE () 函数，而且非常常用。
+1. 语法
+REPLACE(字符串, 要被替换的内容, 替换成什么)
+2. 作用
+把字符串里「所有出现」的旧内容，替换成新内容（全局替换，不是只替换第一个）
+
+46、
+MySQL ↔ Hive 最常用函数对照表
+一、字符串处理（差异最大）
+1. 截取前 N 个字符
+MySQL：SUBSTRING(str, 1, n)
+Hive：substr(str, 1, n)
+
+2. 按分隔符取第 K 段
+MySQL：SUBSTRING_INDEX(str, '_', 2)
+Hive：split(str, '_')[1]
+
+3. 取第 K 段（通用写法）
+MySQL：SUBSTRING_INDEX(SUBSTRING_INDEX(str,'_',3),'_',-1)
+Hive：split(str,'_')[2]
+
+4. 字符串拼接
+MySQL：CONCAT(a,'-',b)
+Hive：concat(a,'-',b) 一样
+
+5. 分组内拼接
+MySQL：GROUP_CONCAT(col SEPARATOR ',')
+Hive：concat_ws(',', collect_list(col))
+
+6. 替换
+MySQL：REPLACE(str,'a','b')
+Hive：regexp_replace(str,'a','b')
+
+7. 长度
+MySQL：LENGTH(str)
+Hive：length(str)
+
+二、日期函数（高频）
+8. 取年份
+MySQL：YEAR(date)
+Hive：year(date)
+
+9. 取月份
+MySQL：MONTH(date)
+Hive：month(date)
+
+10. 日期转字符串
+MySQL：DATE_FORMAT(date,'%Y-%m-%d')
+Hive：date_format(date,'yyyy-MM-dd')
+
+11. 日期加减
+MySQL：DATE_SUB(date, INTERVAL 1 DAY)
+Hive：date_sub(date,1)
+
+12. 时间差
+MySQL：TIMESTAMPDIFF(SECOND, t1, t2)
+Hive：unix_timestamp(t2) - unix_timestamp(t1)
+
+三、条件判断
+IFNULL (值，默认值)→ 只判断是不是 NULL
+IF (条件，真，假)→ 可以写任何条件：> < = != AND OR 都可以
+13. IF
+MySQL：IF(a>1,1,0)
+Hive：if(a>1,1,0) 一样
+
+14. CASE WHEN
+完全一样
+
+15. NVL / IFNULL
+MySQL：IFNULL(col, 0)
+Hive：nvl(col, 0)
+
+四、行转列 / 列转行
+16. 一行变多行（炸开）
+MySQL：递归 CTE
+Hive：LATERAL VIEW explode(split(col,'_'))
+
+17. 多行变一行
+MySQL：GROUP_CONCAT
+Hive：collect_list + concat_ws
+
+五、窗口函数（几乎完全一样）
+ROW_NUMBER()
+RANK()
+LAG()
+LEAD()
+SUM() OVER()
+MySQL 和 Hive 写法一模一样！
+
+六、总结 3 条最关键差异（背会）
+字符串拆分MySQL：SUBSTRING_INDEXHive：split + explode
+分组拼接MySQL：GROUP_CONCATHive：concat_ws + collect_list
+递归MySQL：支持 WITH RECURSIVEHive：不支持，用 explode 替代
+
+47、
+MySQL 递归 CTE 语法 + 到底是怎么跑的，不讲废话，一遍看懂。
+一、MySQL 递归固定模板
+WITH RECURSIVE 递归名 AS (
+    -- 1. 初始语句（第1次执行，只跑一次）
+    SELECT 列1, 列2, ... FROM 表 WHERE 条件
+    
+    UNION ALL
+    
+    -- 2. 递归语句（循环执行，自己调用自己）
+    SELECT 列1, 列2, ... FROM 递归名 WHERE 终止条件
+)
+SELECT * FROM 递归名;
+只有两部分：
+初始部分：起点数据
+递归部分：循环往下找 / 循环往下拆
+二、「字符串拆分」递归，我拆开讲
+你之前的代码：
+WITH RECURSIVE cte(n, qq, game_name, game, len) AS (
+    SELECT 
+        1,
+        qq,
+        SUBSTRING_INDEX(game, '_', 1),  -- 拆分后的片段：game_name
+        game,                           -- 原始完整字符串
+        LENGTH(game) - LENGTH(REPLACE(game, '_', '')) + 1
+    FROM tableB
+
+    UNION ALL
+
+    SELECT 
+        n+1,
+        qq,
+        SUBSTRING_INDEX(SUBSTRING_INDEX(game, '_', n+1), '_', -1),
+        game,  -- 永远传原始完整字符串
+        len
+    FROM cte
+    WHERE n < len
+)
+SELECT * FROM cte;
+我用 game = 'a_b_c' 一行一行带你跑。
+
+三、第一步：初始语句（只执行 1 次）
+SELECT 
+    1,            -- n=1
+    qq,
+    SUBSTRING_INDEX(game, '_', 1),  -- 取第1段：a
+    len           -- 总段数：3
+FROM tableB
+得到：
+n  qq     game  len
+1  10000  a     3
+
+四、第二步：递归语句（开始循环）
+现在它会自己调用自己，从刚才的结果继续算：
+FROM cte      -- 这里的 cte 就是上一轮结果
+WHERE n < len -- 1 < 3 → 满足，继续
+计算：
+n = 1 + 1 = 2
+game = 第 2 段 → b
+得到：
+n  qq     game  len
+2  10000  b     3
+
+五、第三步：再递归一次
+现在 cte 里有两行：
+1 a
+2 b
+继续跑：
+FROM cte
+WHERE n < len  -- 2 < 3 → 满足
+得到：
+n  qq     game  len
+3  10000  c     3
+
+六、第四步：停止
+现在 n=3，不满足 n < len，递归自动停止。
+
+七、最终合并结果（UNION ALL）
+plaintext
+n qq    game len
+1 10000 a    3
+2 10000 b    3
+3 10000 c    3
+
+八、你只需要记住 3 句铁律
+初始语句 = 给递归一个起点
+递归语句 = 自己调用自己，循环生成下一行
+WHERE 条件 = 告诉它什么时候停下来
+递归里永远使用 原始完整字符串 来截取！
+
+九、最简单的小例子（10 秒理解递归）
+生成 1~5：
+WITH RECURSIVE t(n) AS (
+    SELECT 1          -- 起点
+    UNION ALL
+    SELECT n+1 FROM t WHERE n < 5  -- 循环+1
+)
+SELECT * FROM t;
+结果：
+1
+2
+3
+4
+5
+
+什么时候必须写 t (n)？什么时候可以只写 t？
+核心结论（最重要）
+如果你的 SELECT 里的列有明确的名字 → 可以不写 (n)
+如果你的 SELECT 是常量（没名字）→ 必须写 (n)
+一、必须写 t(n) 的情况（你现在这个例子）
+WITH RECURSIVE t(n) AS (
+    SELECT 1         -- 这里只有数字 1，没有列名！
+    UNION ALL
+    SELECT n+1 FROM t WHERE n<5
+)
+因为：SELECT 1 → 结果是没有列名的MySQL 不知道这一列叫什么所以 必须手动给名字：t (n)
+二、不用写括号 的情况
+WITH RECURSIVE t AS (
+    SELECT 1 AS n    -- 这里明确写了 AS n
+    UNION ALL
+    SELECT n+1 FROM t WHERE n<5
+)
+看到区别了吗？
+SELECT 1 AS n → 有名字 → 不用写 t (n)
+SELECT 1 → 没名字 → 必须写 t (n)
+三、我用最直白的话总结
+情况 1：没给列名 → 必须写 t (n)
+SELECT 1
+情况 2：自己给了列名 → 可以只写 t
+SELECT 1 AS n
+四、两个写法 功能完全一样
+写法 1（必须写括号）
+WITH RECURSIVE t(n) AS (
+    SELECT 1
+    UNION ALL
+    SELECT n+1 FROM t WHERE n<5
+)
+写法 2（不用括号）
+WITH RECURSIVE t AS (
+    SELECT 1 AS n
+    UNION ALL
+    SELECT n+1 FROM t WHERE n<5
+)
+结果一模一样！
+五、你现在彻底懂了吗？
+你之前看到的递归，一定是里面写了 AS 列名，所以不用加括号！
+终极口诀（永远不晕）
+没名字 → 必须括号 t (n)
+有名字 → 可以只写 t
+
+48、
+先记住一句最核心的真理（一定要背）
+递归 = 初始语句只跑1次 → 得到第一批数据
+     → 递归语句循环跑 → 用“上一批结果”生成“下一批数据”
+     → 直到不满足条件，自动停止
+递归永远只有两步：
+初始（起点）
+循环（自己调用自己）
+一、最精简递归模板（你一定能看懂）
+WITH RECURSIVE 递归表名 AS (
+
+    -- ① 初始语句（只执行 1 次！！！）
+    SELECT ...   -- 起点数据
+
+    UNION ALL
+
+    -- ② 递归语句（循环执行！！！）
+    SELECT ... FROM 递归表名 WHERE 停止条件
+)
+SELECT * FROM 递归表名;
+
+二、最关键：初始语句怎么执行？
+规则：只执行 1 次！！！
+最开始执行
+执行完得到第一批数据
+永远不再执行
+作用：
+给递归一个 “起点”没有起点，递归无法开始。
+
+三、最关键：递归语句怎么执行？
+规则：循环执行，每一次都依赖上一次的结果！！！
+执行流程：
+用初始语句的结果 → 跑一次递归 → 生成新数据
+用上一次递归生成的新数据 → 再跑一次递归 → 生成更多数据
+直到 WHERE 条件不满足 → 停止
+一句话：
+递归语句 = 用 “上一轮结果” 生成 “下一轮结果”自己调用自己！
+
+49、
+STR_TO_DATE
+一、函数作用：把「字符串格式的日期」转换成「真正的日期类型」
+你表里的 p_date 是 20211001 这种纯数字字符串它不是日期，不能直接加减天数所以必须用 STR_TO_DATE 转一下！
+二、语法（超级好记）
+STR_TO_DATE(字符串日期, 格式)
+三、对应你表里的写法（最重要）
+你的日期是：20211001对应格式：%Y%m%d
+所以：
+STR_TO_DATE(p_date, '%Y%m%d')
+结果就变成了：2021-10-01（真正的日期）
+四、为什么要用它？
+只有真正的日期才能：
+DATE_ADD(日期, INTERVAL 1 DAY) → 加一天
+DATEDIFF(日期1, 日期2) → 算天数差
+字符串 20211001 不能直接加减！
+五、最常用的格式（背这 3 个就够）
+%Y → 4 位年：2025
+%m → 2 位月：01~12
+%d → 2 位日：01~31
+所以：
+2021-10-01 → %Y-%m-%d
+20211001 → %Y%m%d
+
+50、
+TIMESTAMPADD() 是 MySQL 里用来给时间加上一段偏移量的函数，和TIMESTAMPDIFF 是一对。
+语法：TIMESTAMPADD(单位, 数字, 原始时间)
+常用单位：
+SECOND 秒
+MINUTE 分钟
+HOUR 小时
+DAY 天
+WEEK 周
+MONTH 月
+YEAR 年
+举几个最常用的例子
+1）加 1 小时
+SELECT TIMESTAMPADD(HOUR, 1, '2025-05-20 10:00:00');
+结果：2025-05-20 11:00:00
+2）加 30 分钟
+SELECT TIMESTAMPADD(MINUTE, 30, NOW());
+3）减 2 天（数字写负数）
+SELECT TIMESTAMPADD(DAY, -2, '2025-05-20');
+4）加 1 个月
+SELECT TIMESTAMPADD(MONTH, 1, '2025-05-20');
+和 DATE_ADD 对比
+功能几乎一样，写法不同：
+DATE_ADD(时间, INTERVAL 1 HOUR)
+TIMESTAMPADD(HOUR, 1, 时间)
+两个都能用，TIMESTAMPADD 写起来更整齐。
+一句话记住：
+TIMESTAMPDIFF：算两个时间差多少
+TIMESTAMPADD：给一个时间加上多少
+
+51、
+LATERAL JOIN（横向连接） 
+核心作用：
+让 JOIN 右边的子查询 / 表函数，可以 “看见” 并引用左边表的字段，解决传统 JOIN / 子查询做不到的 “行级关联、每行独立计算” 场景。
+一、一句话理解
+普通 JOIN：左右两边是独立数据集，右边不能引用左边的列。
+LATERAL JOIN：右边依赖左边的行，对左边每一行都单独执行一次右边。
+最典型场景：每组取 Top N / 最新一条 / 每行关联子查询结果。
+
+二、支持版本
+MySQL：8.0.14+ 才支持
+PostgreSQL / Oracle / SQL Server：很早就支持
+
+三、语法（最常用两种）
+1. LEFT JOIN LATERAL（最常用）
+保留主表所有行，子查询没结果则为 NULL。
+SELECT 主表字段, 子查询字段
+FROM 主表
+LEFT JOIN LATERAL (
+    SELECT ... FROM 子表
+    WHERE 子表.外键 = 主表.主键  -- 关键：引用主表字段
+    ORDER BY ...
+    LIMIT N  -- 每组取TopN
+) 别名 ON true;  -- 条件永远成立，关联逻辑写在子查询内
+
+2. CROSS JOIN LATERAL
+只保留子查询有结果的行（等价 INNER JOIN LATERAL）。
+总结：
+LEFT JOIN LATERAL：就算你啥也没查到，我也不踢你走，给你填 NULL 就行。
+CROSS JOIN LATERAL：你必须给我查到东西，查不到就滚，整行不要了。
+四、实战例子（你业务常用）
+例 1：每个员工最新 1 条薪资记录
+-- 员工表 + 薪资历史表，取每人最新一条
+SELECT
+    st.staff_id,
+    st.staff_name,
+    sa.salary,
+    sa.salary_date
+FROM staff_tb st
+LEFT JOIN LATERAL (
+    SELECT salary, salary_date
+    FROM salary_tb
+    WHERE staff_id = st.staff_id  -- 引用外层st.staff_id
+    ORDER BY salary_date DESC
+    LIMIT 1  -- 每人最新1条
+) sa ON true
+WHERE st.department = 'dept1';
+
+例 2：每个部门工资最高 2 人（TopN）
+SELECT
+    d.dept_name,
+    e.emp_name,
+    e.salary
+FROM department d
+LEFT JOIN LATERAL (
+    SELECT emp_name, salary
+    FROM employee
+    WHERE dept_id = d.id
+    ORDER BY salary DESC
+    LIMIT 2  -- 每部门前2名
+) e ON true;
+
+例 3：每行计算时间间隔（配合你之前问的 TIMESTAMPDIFF）
+-- 订单表每行关联：距当前时间 小时数
+SELECT
+    o.order_id,
+    o.create_time,
+    calc.hour_diff
+FROM orders o
+LEFT JOIN LATERAL (
+    SELECT TIMESTAMPDIFF(HOUR, o.create_time, NOW()) AS hour_diff
+) calc ON true;
+
+五、和传统写法对比（为什么用 LATERAL）
+❌ 传统写法（子查询只能返回 1 列、难读）
+SELECT
+    staff_id,
+    staff_name,
+    (SELECT salary FROM salary_tb
+     WHERE staff_id=st.staff_id
+     ORDER BY salary_date DESC LIMIT 1) AS latest_salary
+FROM staff_tb st;
+缺点：只能取单列；多字段要写多个子查询。
+✅ LATERAL（一次取多列、清晰、性能好）
+SELECT st.staff_id, st.staff_name, sa.salary, sa.salary_date
+FROM staff_tb st
+LEFT JOIN LATERAL (
+    SELECT salary, salary_date
+    FROM salary_tb
+    WHERE staff_id=st.staff_id
+    ORDER BY salary_date DESC LIMIT 1
+) sa ON true;
+优点：一次带出多字段、结构清晰、优化器更易优化。
+
+六、关键要点
+LATERAL 必须紧跟在 JOIN 后面
+-- ✅ 正确
+LEFT JOIN LATERAL (...) ...
+
+-- ❌ 错误
+LEFT JOIN (LATERAL ...) ...
+ON 通常写 ON true关联条件已经写在子查询的 WHERE 里。
+必须加 LIMIT否则子查询会返回全表，不是 “每行关联”。
+
+七、和你之前的 SQL 结合
+你之前的百分比查询，用 LATERAL 可以先计算再复用：
+SELECT
+    st.staff_id,
+    st.staff_name,
+    calc.dock_pct  -- 直接用计算结果
+FROM staff_tb st
+JOIN salary_tb sa ON st.staff_id = sa.staff_id
+LEFT JOIN LATERAL (
+    SELECT
+        CONCAT(ROUND((sa.dock_salary/ sa.normal_salary)*100,1),'%') AS dock_pct
+) calc ON true
+WHERE st.department = 'dept1';
+
+续牛客SQL145：
+一、原来的需求
+每个门店 → 找出销量最高的 1 个爆款商品
+这个爆款商品 → 找出买得最多的 1 个客户
+LATERAL JOIN 就是专门干这种：A 找 Top1 → 用 A 的结果再找 B 的 Top1的链式查询。
+
+二、优化后终极版（链式 LATERAL JOIN）
+你直接复制运行，结果和你原来一模一样，但短太多了！
+SELECT
+    c.shop_name,
+    c.city,
+    -- 爆款商品
+    top_prod.product_name AS top_product,
+    top_prod.product_revenue,
+    -- 顶级客户
+    top_cust.customer_name AS top_customer,
+    top_cust.customer_quantity,
+    top_cust.first_purchase_date
+FROM coffee_shops c
+
+-- 🔥 第一步 LATERAL：每个门店找【销量第一的商品】
+LEFT JOIN LATERAL (
+    SELECT
+        o.shop_id,
+        o.product_name,
+        SUM(o.quantity * o.unit_price) AS product_revenue,
+        SUM(o.quantity) AS total_quantity
+    FROM order_details o
+    WHERE o.shop_id = c.shop_id
+    GROUP BY o.shop_id, o.product_name
+    ORDER BY product_revenue DESC, total_quantity DESC, product_name
+    LIMIT 1
+) top_prod ON TRUE
+
+-- 🔥 第二步 LATERAL：用上面的爆款商品，找【买最多的客户】
+LEFT JOIN LATERAL (
+    SELECT
+        o.customer_name,
+        SUM(o.quantity) AS customer_quantity,
+        MIN(o.order_date) AS first_purchase_date
+    FROM order_details o
+    WHERE o.shop_id = c.shop_id
+      AND o.product_name = top_prod.product_name
+    GROUP BY o.customer_name
+    ORDER BY customer_quantity DESC, first_purchase_date, customer_name
+    LIMIT 1
+) top_cust ON TRUE;
+
+三、我用大白话讲这个「链式」是什么意思
+你就记 3 个关键点，立刻学会：
+1. LATERAL 就是 “对每一行都执行一次”
+对咖啡店里的每一个门店，都去查一次：
+它的销量第一商品
+再用这个商品，查买最多的客户
+2. 链式 = 上一个 LATERAL 的结果，下一个能直接用
+coffee_shops
+   ↓ (LATERAL)
+top_prod（爆款商品）
+   ↓ (LATERAL)
+top_cust（顶级客户）
+这就叫 链式 LATERAL JOIN
+3. 里面的写法固定模板，你背会就能写
+LEFT JOIN LATERAL (
+    子查询（只能查关联当前行的数据）
+    ORDER BY 排序
+    LIMIT 1
+) 别名 ON TRUE
+
+四、和你原来的 SQL 对比（优势巨大）
+方式	                代码长度	                阅读难度	 性能	适合场景
+你原来的 CTE	长（3 层）	中等	 一般	复杂分析
+LATERAL 链式	极短（2 个连接）	极清晰	 极快	TopN 嵌套查询
+这就是面试官 / 老师想要的最优解！
+
+五、你只要记住 1 句口诀
+先主表 → LATERAL 找 Top1 → 再 LATERAL 找下一个 Top1
+这就是 链式 LATERAL JOIN
+
+六、最精简总结（你背会就能面试）
+LATERAL = 对主表每一行，单独查一次
+链式 = 上一步结果，直接给下一步用
+固定模板：ORDER BY + LIMIT 1 = 取 Top1
+你的需求：门店 Top1 商品 → 商品 Top1 客户
+
+52、
+InnoDB 是什么？
+InnoDB 是 MySQL 默认的 “存储引擎”你可以把它理解成：
+MySQL 用来存放、管理数据的 “文件系统 + 管理工具”
+你只要记住 3 点：
+1.支持事务（Transaction）
+可以 begin; commit; rollback;，要么全成功，要么全失败。
+2.支持外键（foreign key）
+3.支持行锁、适合高并发、生产环境必用
+现在 MySQL 建表，默认就是 InnoDB，不用你管。
+建表时看到这个就是它：ENGINE=InnoDB;
+
+HDFS（Hadoop Distributed File System）
+Hadoop 分布式文件系统。
+简单说：超级大、能存海量数据的分布式硬盘
+1.存 GB / TB / PB 级别的日志、用户行为、大数据
+2.不适合存 MySQL 这种小而频繁改的数据
+3.一般配合 Spark、Hive 做大数据分析
+3. 两者对比（一句话）
+InnoDB：MySQL 里存业务数据（订单、用户、商品）
+HDFS：大数据平台存海量日志、离线数据
+
+53、
+聚簇索引组织表（Clustered Index Organized Table）。
+一、 一句话核心定义
+聚簇索引表，就是把 “数据” 和 “索引” 紧紧扣在一起，直接把数据行本身存放在索引树的叶子节点里。
+你可以把它想象成字典的正文。
+字典的拼音索引 = 索引（找书的路）
+字典的正文内容 = 数据（真正要找的东西）
+正文中的字是按拼音排序的 = 聚簇索引的排序逻辑
+
+二、 核心区别（对比你熟悉的 InnoDB）
+你熟悉的 MySQL 默认引擎 InnoDB，就是典型的聚簇索引组织表。
+1. 普通表（非聚簇） ≈ 【书的目录 + 正文】
+目录（索引）：写在一张纸上，按顺序排列。
+正文（数据）：写在另一叠纸上。
+关系：目录里写着 “第 3 页有 XX 内容”。
+缺点：你找到目录后，还要翻到第 3 页去看正文，来回翻。
+2. 聚簇索引表（InnoDB） ≈ 【字典】
+索引树（B + 树）：字典的每一页页眉。
+数据行：字典的每一页正文。
+关系：页眉和正文是在一起的！
+优点：你查到页眉（索引），直接翻到那一页，正文就在眼前，不需要跳转。
+
+三、 它到底长什么样？（内部结构）
+InnoDB 的聚簇索引是一棵 B+ 树：
+叶子节点（最底层）：存放的是完整的一行数据。
+非叶子节点（上层）：存放的是 ** 主键（索引列）** 和指向子节点的指针。
+关键逻辑：
+数据是按主键（Primary Key）的物理顺序存放的。
+如果你插入一条主键是 10 的数据，它会物理上插到主键 9 和 11 之间。
+四、 为什么要这么设计？（优势）
+1. 查主键 = 极快（覆盖索引）
+因为数据和索引在一起，你查 SELECT * FROM t WHERE id = 10，数据库找到索引 10（叶子节点），
+直接就能把整行数据取出来，不需要再去别的地方找。
+2. 范围查询（比如 id 10 到 20）= 超级快
+因为数据是物理上按主键排序挨着的，数据库可以直接从 10 开始，顺着物理存储一口气读到 20，像读连续的书一样，不需要跳跃。
+
+五、 反面例子：非聚簇索引（堆表）
+有些数据库（比如早期的 MyISAM，或者 PostgreSQL 的 HEAP 表）是非聚簇的：
+索引：存主键和指针。
+数据：随机堆在文件里，不排序。
+查询：找到索引指针后，还要根据指针去数据文件里随机定位（随机 I/O），速度慢很多。
+
+六、 你的业务场景（重点！）
+结合你现在学的数据分析 / 编程：
+主键查询必快：在 MySQL 里，查 WHERE id = xxx 永远是最快的，因为聚簇索引。
+分页排序必优：ORDER BY id LIMIT 10, 20 这种操作，在聚簇索引表上非常快，因为它物理有序。
+不要乱设主键：
+如果你用 自增 ID 做主键：插入数据都在最后，不会产生大量磁盘碎片，写入性能好。
+如果你用 UUID 或 随机字符串 做主键：每次插入都要插到中间，会导致大量页分裂，性能变差。
+
+七、 总结
+聚簇索引组织表 = 数据和索引绑在一起 = InnoDB 的灵魂 = 主键查询最快的原因。
+你现在记住一句最简单的话：
+InnoDB 的表，就是把每一行数据，像字典一样塞进了索引树的叶子节点里。
+
+54、
+题目 1：找出连续 3 天及以上登录的用户（超级高频）
+表结构：
+user_login (user_id, login_date)  -- 日期格式：'2025-01-01'
+思路（经典三行解法）：
+1、对每个用户，按登录日期排序，给行号
+2、用 登录日期 - 行号，如果是连续登录，计算出的日期会相同
+3、按用户、分组日期分组，count 连续天数 ≥3
+完整 SQL
+WITH t1 AS (
+    SELECT
+        user_id,
+        login_date,
+        -- 排序编号
+        ROW_NUMBER() OVER(PARTITION BY user_id ORDER BY login_date) AS rn
+    FROM user_login
+    GROUP BY user_id, login_date  -- 去重同一天多次登录
+),
+t2 AS (
+    SELECT
+        user_id,
+        login_date,
+        -- 连续登录标记
+        DATE_SUB(login_date, INTERVAL rn DAY) AS group_date
+    FROM t1
+)
+SELECT DISTINCT user_id
+FROM t2
+GROUP BY user_id, group_date
+HAVING COUNT(*) >= 3;
+
+题目 2：每日新增用户数 + 次日留存 + 7 日留存
+表结构：
+user_login (user_id, login_date)
+思路
+1、先找每个用户首次登录日期
+2、按首次日期统计新增
+3、看后续是否有第 2 天 / 第 8 天登录
+SQL
+WITH user_first AS (
+    SELECT
+        user_id,
+        MIN(login_date) AS first_date  -- 每个用户【首次登录】
+    FROM user_login
+    GROUP BY user_id
+),
+retention AS (
+    SELECT
+        uf.first_date,
+        COUNT(DISTINCT uf.user_id) AS new_users,  -- 当日新增
+        
+        -- 次日留存：第2天登录的人
+        COUNT(DISTINCT CASE WHEN ul.login_date = DATE_ADD(uf.first_date, 1) 
+                       THEN uf.user_id END) AS day1_ret,
+                       
+        -- 7日留存：第8天登录的人
+        COUNT(DISTINCT CASE WHEN ul.login_date = DATE_ADD(uf.first_date, 7) 
+                       THEN uf.user_id END) AS day7_ret
+    FROM user_first uf
+    LEFT JOIN user_login ul
+        ON uf.user_id = ul.user_id
+    GROUP BY uf.first_date
+)
+SELECT
+    first_date,
+    new_users,
+    ROUND(day1_ret / new_users, 2) AS day1_ret_rate,
+    ROUND(day7_ret / new_users, 2) AS day7_ret_rate
+FROM retention;
+
+题目 3：按月统计 GMV + 环比增长率
+表结构：
+order (order_id, user_id, pay_amount, pay_date)
+思路：
+1.按月汇总 GMV
+2.用 LAG 取上个月 GMV
+3.增长率 = (本月 - 上月) / 上月
+SQL
+WITH monthly AS (
+    SELECT
+        DATE_FORMAT(pay_date, '%Y-%m') AS month,
+        SUM(pay_amount) AS gmv
+    FROM order
+    GROUP BY month
+    ORDER BY month
+),
+monthly_lag AS (
+    SELECT
+        month,
+        gmv,
+        LAG(gmv, 1) OVER(ORDER BY month) AS last_month_gmv
+    FROM monthly
+)
+SELECT
+    month,
+    gmv,
+    last_month_gmv,
+    ROUND((gmv - last_month_gmv) / last_month_gmv, 2) AS mom_rate
+FROM monthly_lag;
+
+题目 4：RFM 分 8 类用户（数据分析标准题）
+RFM 定义
+R：最近一次消费距今天数（越小越好）
+F：消费频次（越高越好）
+M：消费金额（越高越好）
+每项分高低 2 档 → 2×2×2 = 8 类
+SQL 模板
+WITH rfm AS (
+    SELECT
+        user_id,
+        DATEDIFF(CURDATE(), MAX(pay_date)) AS R,
+        COUNT(order_id) AS F,
+        SUM(pay_amount) AS M
+    FROM order
+    GROUP BY user_id
+),
+rfm_score AS (
+    SELECT
+        user_id,
+        CASE WHEN R <= AVG(R) OVER() THEN 1 ELSE 0 END AS R_score,
+        CASE WHEN F >= AVG(F) OVER() THEN 1 ELSE 0 END AS F_score,
+        CASE WHEN M >= AVG(M) OVER() THEN 1 ELSE 0 END AS M_score
+    FROM rfm
+)
+SELECT
+    user_id,
+    R_score, F_score, M_score,
+    CONCAT(R_score, F_score, M_score) AS rfm_code,
+    CASE CONCAT(R_score, F_score, M_score)
+        WHEN '111' THEN '高价值用户'
+        WHEN '101' THEN '重要深耕用户'
+        WHEN '011' THEN '重要召回用户'
+        WHEN '001' THEN '重要潜力用户'
+        WHEN '110' THEN '一般价值用户'
+        WHEN '100' THEN '新用户/观望'
+        WHEN '010' THEN '需要唤醒'
+        WHEN '000' THEN '流失用户'
+    END AS user_type
+FROM rfm_score;
+
+题目 5：EXPLAIN 分析慢查询
+你直接执行：
+EXPLAIN SELECT * FROM order WHERE user_id = 123;
+重点看三列：
+1. type（访问类型，最重要）
+system/const → 最快
+ref → 普通索引匹配
+range → 范围索引
+index → 遍历索引
+ALL → 全表扫描（慢！要优化）
+2. key
+实际用到的索引名
+为 NULL = 没走索引
+3. Extra
+Using index → 覆盖索引，极好
+Using where → 正常过滤
+Using filesort → 排序没走索引（要优化）
+Using temporary → 用到临时表（大查询会慢）
+一句话：type 不要 ALL，Extra 不要 filesort/temporary
+
+题目 6：多层嵌套子查询 → 改写成 CTE + JOIN
+反面例子（嵌套深、难读）
+SELECT user_id, name
+FROM user
+WHERE user_id IN (
+    SELECT user_id
+    FROM order
+    WHERE order_id IN (
+        SELECT order_id
+        FROM order_item
+        WHERE product_name = 'iPhone'
+    )
+);
+优化成 CTE + JOIN（清晰、高效）
+WITH target_orders AS (
+    SELECT DISTINCT order_id
+    FROM order_item
+    WHERE product_name = 'iPhone'
+),
+target_users AS (
+    SELECT DISTINCT user_id
+    FROM order
+    JOIN target_orders USING(order_id)
+)
+SELECT u.user_id, u.name
+FROM user u
+JOIN target_users tu USING(user_id);
+优点：
+结构扁平
+优化器更容易优化
+可复用子结果
+便于调试
+
+55、EXPLAIN
+1. 先搞懂：EXPLAIN 是干嘛的？
+一句话：
+EXPLAIN = MySQL 的 “体检报告”
+你写了一条 SQL，想知道：
+1.快不快
+2.有没有走索引
+3.慢在哪里
+前面加个 EXPLAIN 运行，就能看到答案！
+EXPLAIN SELECT * FROM `order` WHERE user_id = 123;
+2. 我们只看 3 个最重要的指标（你必须记住）
+① type → 快不快（最重要）
+② key → 有没有走索引
+③ Extra → 有没有坑
+3. 一个一个讲（超级大白话）
+① type：查询速度等级
+从快到慢：
+const（最快，主键 / 唯一索引查询）
+ref（普通索引查询，很快）
+range（范围查询，还行）
+index（扫整个索引，慢）
+ALL（全表扫描，最慢！要优化！）
+你只要记住一句：
+type 出现 ALL = 这条 SQL 烂，没走索引！
+② key：实际用了哪个索引
+有名字 → 走了索引 ✅
+NULL → 没走索引，全表扫描 ❌
+③ Extra：额外警告（看有没有坑）
+Using where：正常过滤 ✅
+Using index：覆盖索引，极品 ✅
+Using filesort：文件排序，巨慢 ❌
+Using temporary：用临时表，巨慢 ❌
+你只要记住：
+Extra 里出现 filesort 或 temporary → 必须优化！
+4. 我给你看两个最经典例子（一看就懂）
+例子 1：优质 SQL（走索引）
+plaintext
+type: ref
+key: user_id_index
+Extra: Using where
+✅ 结论：快、健康、没问题
+例子 2：烂 SQL（全表扫描）
+plaintext
+type: ALL
+key: NULL
+Extra: Using where
+❌ 结论：没走索引，数据量大必慢！
+5. 终极口诀（背这个就够）
+type 不要 ALL
+key 不要 NULL
+Extra 不要 filesort、temporary
+6. 你现在的水平，懂这些足够面试 + 工作了
+你不需要懂全部 EXPLAIN 字段，只要会看这 3 个，你就能判断 99% 的慢查询！
+
+56、
+JOIN ... USING(...) 
+一句话核心答案：
+USING 就是 JOIN 的简化写法，专门给 “两个表字段名完全一样” 时用的！
+1. 先看最直观的对比
+普通写法（你最熟）
+FROM order o
+JOIN order_item oi
+ON o.order_id = oi.order_id
+
+USING 写法（简化版）
+FROM order o
+JOIN order_item oi
+USING(order_id)
+效果：完全一模一样！
+
+2. 什么时候能用 USING？
+必须满足：两个表的关联字段名完全一样！
+比如：
+订单表 order 有 order_id
+订单明细表 order_item 也有 order_id
+名字一样 → 就能用
+USING(order_id)
+
+3. 回到你看不懂的那段代码
+SELECT DISTINCT user_id
+FROM `order`
+JOIN target_orders USING(order_id)
+等价于你完全能看懂的：
+SELECT DISTINCT user_id
+FROM `order` o
+JOIN target_orders tor
+ON o.order_id = tor.order_id
+功能一模一样，只是更短！
+
+4. 再看最后一段
+FROM user u
+JOIN target_users tu USING(user_id)
+等价于：
+FROM user u
+JOIN target_users tu
+ON u.user_id = tu.user_id
+
+5. 超级总结
+USING(字段名)
+= 两个表字段名一样时，简化 ON 的写法
+ON a.id = b.id
+等价
+USING(id)
+6. 你现在是不是彻底懂了？
+我再给你一句口诀：
+名字相同用 USING，名字不同用 ON
+
+57、
+CAST 函数 
+一、作用
+强制把一个值，转换成指定数据类型解决：浮点数带.000、类型不匹配、格式统一等问题
+
+二、标准语法
+CAST( 表达式 AS 目标类型 )
+
+三、最常用 4 种转换（面试 / 干活够用）
+1. 小数 → 整数（你现在要用的）
+-- 转无符号正整数
+CAST(数值 AS UNSIGNED)
+-- 转可正负整数
+CAST(数值 AS SIGNED)
+示例：
+SELECT CAST(60.000 AS UNSIGNED);
+-- 结果：60  直接去掉所有小数位
+
+2. 数值 → 保留指定位数小数
+CAST(数值 AS DECIMAL(总位数,小数位数))
+SELECT CAST(15.678 AS DECIMAL(5,1));
+-- 结果：15.7
+
+3. 数字 → 字符串
+CAST(123 AS CHAR)
+
+4. 字符串 → 日期
+CAST('2025-05-20' AS DATE)
+四、套进你这条 SQL（完美解决 .000 问题）
+原语句：
+select 
+round(avg(abs(timestampdiff(second,o.logtime, s.logtime))),0) as gap 
+from order_log o
+join select_log s using(order_id)
+修改后（无小数点）：
+select 
+CAST( round(avg(abs(timestampdiff(second,o.logtime, s.logtime))),0) AS UNSIGNED ) as gap 
+from order_log o
+join select_log s using(order_id)
+输出：60，不再显示 60.000
+
+五、易混区分
+ROUND(值,0)：四舍五入改数值，类型还是浮点，自带小数
+CAST(值 AS 整数)：强制改数据类型，直接剔除小数尾部
+
+六、极简口诀
+要去小数点尾巴，外层包一层 CAST(xxx AS UNSIGNED)
+
+58、
+FIELD() 自定义排序
+一、核心作用
+无视字母 / 拼音默认排序，手动指定字段值的先后排列顺序报表、时段、等级、品类排序刚需，数据分析高频用法。
+
+二、固定语法
+FIELD(排序字段, 顺序值1,顺序值2,顺序值3,...)
+逻辑：字段匹配到第几个值，就返回对应数字，MySQL按这个数字升序排列
+
+三、你的业务场景（骑手时段排序）
+业务要求顺序
+morning(早) → noon(午) → evening(晚) → night(夜)
+原生默认排序（错误）
+数据库会按英文字母排：evening → morning → night → noon 完全乱序
+FIELD 正确写法：
+ORDER BY 
+field(
+    f1.time_slot,
+    'morning',
+    'noon',
+    'evening',
+    'night'
+)
+执行规则：
+匹配 morning → 返回 1
+匹配 noon → 返回 2
+匹配 evening → 返回 3
+匹配 night → 返回 4
+最终自动按 1<2<3<4 排序 = 业务正确顺序
+
+四、拓展用法
+1. 倒序自定义排序
+ORDER BY field(time_slot,'night','evening','noon','morning')
+2. 骑手等级自定义排序 T1>T2>T3
+ORDER BY field(tier,'T1','T2','T3')
+3. 不在列表内的值
+没写进 FIELD 里的值，统一返回0，排在最前面
+
+五、极简面试口诀
+普通排序看编码，业务排序用 FIELD括号内按顺序写，前后位置定排行
+六、嵌入你整条排序完整写法
+order by
+    f1.tier,
+    f1.retention_week,
+    field(f1.time_slot,'morning','noon','evening','night'),
+    active_rider_cnt desc
+先按等级、留存周排，再按业务时段排，最后活跃人数降序，报表格式极度标准。
+
+补充：
+彻底讲透这个组合排序，包括：FIELD() + DESC + 未知值兜底排序 的完整规则，你一看就懂！
+一、先看你的写法
+ORDER BY 
+  FIELD(time_slot,'night','evening','noon','morning') DESC,
+  time_slot DESC
+这个排序分 2 层逻辑，一层一层执行：
+第一层：FIELD(...) DESC（核心自定义排序）
+FIELD 给值打数字编号
+night → 1
+evening → 2
+noon → 3
+morning → 4
+其他所有值（比如 peak、rush、other）→ 0
+加 DESC → 数字倒序
+排序结果：
+4 (morning) → 3 (noon) → 2 (evening) → 1 (night) → 0 (其他值)
+第二层：time_slot DESC（兜底排序）
+当第一层编号相同时，才会触发第二层：
+所有「其他值」的 FIELD 编号都是 0
+这时候按 time_slot 字母降序排列
+
+二、直观排序结果（一眼看懂）
+假设 time_slot 有这些值：morning, noon, evening, night, peak, other
+执行你的排序后，最终顺序：
+morning（4）
+noon（3）
+evening（2）
+night（1）
+peak（0，字母降序排前面）
+other（0）
+
+三、最关键：其他值永远排在最后！
+因为：
+你指定的值 → 1/2/3/4
+没指定的值 → 0
+加 DESC 后：大数字在前，0 最后
+✅ 完美解决：既有固定时段，又有未知值的排序需求
+
+四、极简总结
+FIELD(...) DESC：让你指定的值倒序排列
+没指定的其他值 → 统一编号 0 → 排在最后面
+最后用 time_slot DESC 给其他值做兜底排序
+
+59、
+LIMIT 用法全解
+核心作用:
+限制查询结果返回的行数，只取你想要的前几条数据，避免返回全表冗余数据，是数据分析取数、报表高频用法。
+
+一、3 种核心用法（工作 99% 场景）
+1. 基础用法：取前 N 行
+LIMIT 数字;
+示例：取骑手活跃度前 10 条数据
+select * from rider order by active_cnt desc limit 10;
+2. 分页用法：跳过 M 行，取 N 行
+两种写法（效果完全一样，推荐第二种标准写法）：
+-- 写法1（旧版，简洁）
+LIMIT 跳过的行数, 要取的行数;
+
+-- 写法2（标准规范，大厂必用）
+LIMIT 要取的行数 OFFSET 跳过的行数;
+示例：跳过 10 行，取 5 行
+select * from rider limit 5 offset 10;
+
+3. 终极常用组合：ORDER BY + LIMIT（❗❗最重要）
+LIMIT 必须搭配 ORDER BY 使用！否则数据是随机乱序的，业务结果完全错误。
+✅ 正确（先排序，再取前 N）
+-- 取配送时长最短的前5个订单
+select * from t_delivery 
+order by duration_min asc 
+limit 5;
+❌ 错误（不排序，取前 N 无意义）
+select * from t_delivery limit 5;
+
+二、实战举例（贴合你刚才的骑手 SQL）
+-- 取T1等级、W1留存、早高峰 活跃骑手最多的前3条
+select
+    tier, retention_week, time_slot, active_rider_cnt
+from full_combo
+order by active_rider_cnt desc
+limit 3;
+
+三、面试 / 工作必知坑点
+LIMIT 是最后执行的
+执行顺序：WHERE → GROUP BY → ORDER BY → LIMIT
+OFFSET 太大性能差
+数据量百万级时，跳过几万行很慢（实习不用深究，知道即可）
+LIMIT 0
+不返回数据，只查看表结构（测试用）
+
+四、极简口诀（10 秒记住）
+前N行：LIMIT N
+跳M取N：LIMIT N OFFSET M
+必排序：ORDER BY 在前，LIMIT 在后
+
+五、一句话总结
+你做数据分析取Top10、Top5、样本数据，全靠 LIMIT，必须配合排序使用，这是最基础也最常用的 SQL 语法！
+
+补充：LIMIT + UNION → 子查询必加括号
+LIMIT 必配 ORDER BY，否则结果随机
+优先用 UNION ALL 提升性能
+
+60、
+表格
+聚合函数	                    返回数据类型	               会不会带 .000 小数尾巴？
+COUNT()	                    整数 (INT)	               ❌ 绝对不会，纯数字
+SUM()	                    整数 / 小数	                整数字段求和 = 整数；小数字段求和 = 小数
+AVG()	                    浮点数 (DECIMAL)	✅ 一定会，默认带小数
+MAX() / MIN()	    和原字段类型完全一致	原字段是整数就无小数，是日期就返回日期
+STD()/VARIANCE()	    浮点数	                                ✅ 带小数
+逐函数详解（你日常写 SQL 100% 用到）
+1. COUNT () 计数
+返回：纯整数，无任何小数这是最稳的聚合函数，永远不会出现 5.000
+COUNT(uid)    -- 结果：10、20、100（纯整数）
+2. SUM () 求和
+返回类型：跟随被求和的字段
+字段是整数（订单数、时长秒数）→ 返回整数
+字段是小数（金额、单价）→ 返回小数
+SUM(quantity)  -- 整数字段 → 结果：100（无小数）
+SUM(price)     -- 小数字段 → 结果：199.90
+3. AVG () 求平均（你踩坑的这个）
+返回：强制浮点数，必带小数不管你输入是整数还是小数，只要用 AVG ()，结果一定是小数
+AVG(play_cnt)  -- 整数求平均 → 结果：15.000、60.000
+👉 必须用 CAST () 转整数才能去掉尾巴
+4. MAX () / MIN () 极值
+返回：和原字段一模一样
+数字字段 → 数字（整数无小数，小数有小数）
+日期字段 → 日期
+字符串 → 字符串
+MAX(play_cnt)  -- 整数 → 纯整数，无小数
+MIN(release_date) -- 日期 → 日期格式
+5. 其他聚合函数（标准差 / 方差）
+STD()、VARIANCE() → 全是浮点数，带小数。
+关键补充（你必用的坑点）
+只有 AVG () / 标准差 天生必出小数
+COUNT/SUM (整数)/MAX/MIN 都不会自动生成小数尾巴
+空值规则
+除了 COUNT() 空数据返回 0，
+其他聚合函数（AVG/SUM/MAX）空数据返回 NULL
+结合你之前的代码
+-- 整数，无小数
+count(distinct rider_id) as active_rider_cnt  
+
+-- 浮点数，必带 .000
+round(avg(duration_min), 2) as avg_duration_min  
+终极口诀（10 秒记住）：
+计数求和是整数，
+平均一定出小数；
+最大最小原样返，
+类型跟着字段走。
+一句话总结：
+你以后写 SQL：
+✅ COUNT/SUM/MAX/MIN → 直接用，无小数烦恼
+✅ AVG/STD → 记得用 CAST(xxx AS UNSIGNED) 去掉小数尾巴！
+
+61、
+一、【简写神器】列号万能用法
+规则
+SELECT 后的第 N 列，可以直接用 数字 代替列名适用：GROUP BY / ORDER BY
+-- 原写法
+group by cid, uid
+order by pv desc, rk asc
+
+-- 简写（专业、代码短）
+group by 1,2   -- 第1列cid，第2列uid
+order by 2 desc, 3 asc  -- 第2列pv，第3列rk
+✅ 面试 / 工作首选，简洁高级
+
+二、【空值处理】COALESCE 比 IFNULL 更强
+你之前用 IFNULL(ct2, 0) 补 0，只能填2 个参数COALESCE(值1,值2,值3,...)：返回第一个非空的值，万能兜底
+-- 多个空值判断，取第一个有值的
+COALESCE(active_rider_cnt, 0)  -- 和IFNULL一样
+COALESCE(col1, col2, 0)  --  col1空→取col2，还空→取0
+
+三、【数字技巧】1 行搞定整数 ↔ 小数
+你刚用到的 pv*1.0，是 MySQL 最常用的隐式转换
+-- 1. 整数 → 小数（必出小数点）
+pv * 1.0    → 5 → 5.0
+
+-- 2. 小数 → 整数（去掉.000尾巴）
+CAST(avg_num AS UNSIGNED)  -- 你之前的60.000→60
+
+-- 3. 快速取整
+FLOOR(9.9) → 9  (向下取整)
+CEIL(9.1)  → 10 (向上取整)
+
+四、【字符串技巧】CONCAT_WS 自动忽略空值
+比 CONCAT 更好用：带分隔符，空值不参与拼接
+-- 拼接课程ID-用户ID
+CONCAT_WS('-', cid, uid)  → 1001-1002
+
+-- 对比CONCAT：如果有空值会出 1001-null
+
+五、【排序技巧】FIELD 反向函数 ELT
+你刚学的 FIELD 是按值排序ELT 是按数字返回值，快速打标签
+-- 小时转时段（1行搞定，不用CASE WHEN）
+ELT(HOUR(pickup_time)/6, 'morning','noon','evening','night')
+它和 FIELD() 是正反函数，超级好用，专门替代简单的 CASE WHEN
+一、先记住：ELT() 核心语法（死记）
+ELT( 数字N, 值1, 值2, 值3, ... )
+数字 N=1 → 返回 值 1
+数字 N=2 → 返回 值 2
+数字 N=3 → 返回 值 3
+数字超出范围 → 返回 NULL
+
+六、【分组技巧】WITH ROLLUP 一键生成总计
+报表神器！分组后自动加小计 / 总计行，不用写 UNION
+-- 按课程分组，最后加一行总统计
+group by cid with rollup
+
+七、【时间技巧】3 个懒人时间函数
+不用复杂计算，直接提取
+DATE(pickup_time)    → 取日期 2025-01-01
+HOUR(pickup_time)    → 取小时 0~23
+CURDATE()            → 当天日期（不用手动输）
+
+八、【合并技巧】UNION ALL 永远优先于 UNION
+UNION：合并 + 去重（慢）
+UNION ALL：直接合并（快 10 倍）
+✅ 工作 99% 场景用 UNION ALL，除非必须去重
+
+九、【连接技巧】USING 简化关联
+关联字段名字一样时，直接用 USING(字段) 代替 ON
+-- 原写法
+on c.cid = p.cid
+
+-- 简写
+using(cid)
+
+-- 多字段关联
+using(cid, uid)
+
+十、【窗口函数技巧】全局排名 = 省略 PARTITION BY
+-- 分组内排名
+row_number() over(partition by cid order by pv desc)
+
+-- 全局排名（你刚用的）
+row_number() over(order by pv desc)
+
+十一、【快速去重】COUNT(DISTINCT) 一键统计
+-- 统计去重用户数（1行搞定）
+count(distinct uid) as user_cnt
+
+十二、【测试技巧】不用表也能执行 SQL
+测试函数 / 计算，不需要查真实表
+select 1+1, now(), timestampdiff(minute, '08:00','09:30')
+🔥 终极总结（背这 4 句，面试直接加分）
+列号简写：GROUP BY 1,2 / ORDER BY 3
+空值补 0：COALESCE(字段, 0)
+整数转小数：*1.0，小数转整数：CAST()
+连接简写：同名字段用 USING()
